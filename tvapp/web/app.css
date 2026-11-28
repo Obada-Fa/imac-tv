@@ -72,10 +72,12 @@ button:disabled{opacity:.38;cursor:default;transform:none;box-shadow:none}
 /* Apps: two halves of one frosted tile */
 .apps{display:flex;padding:3px;gap:2px;border:1px solid var(--hair);border-radius:13px;background:var(--glass);flex:none}
 .apps button{min-height:34px;padding:0 12px;border:1px solid transparent;background:none;border-radius:10px;font-size:13px;font-weight:500;color:var(--ink2);white-space:nowrap}
+.apps button{display:flex;align-items:center;justify-content:center;gap:6px}
+.apps .ico{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:none}
+.apps .stream .ico{display:block}
 .apps button.selected{color:#fff;border-color:rgba(255,255,255,.55);background:rgba(255,255,255,.1)}
 
 /* Brightness well + fullscreen node */
-.topbar{display:flex;gap:10px;align-items:center}
 .brightness{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:50px;padding:0 14px 0 6px;border-radius:14px}
 .brightness.external{flex:none;padding:0 3px;margin-right:auto}
 #screen-off{width:44px;flex:none;color:#ffdca8}
@@ -83,7 +85,7 @@ button:disabled{opacity:.38;cursor:default;transform:none;box-shadow:none}
 #screen-off .slash{opacity:0}#screen-off.off{color:#ffb98a}#screen-off.off .slash{opacity:1}#screen-off.off .power{opacity:0}
 #brightness-level{font-size:12px;font-weight:500;color:var(--ink2);min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
 #brightness-level.off{color:#ffb98a}
-#fullscreen{width:56px;flex:none}#fullscreen.active{background-image:var(--hx-lit)}
+#fullscreen{flex:none}#fullscreen.active{background-image:var(--hx-lit)}
 input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;height:32px;margin:0;min-width:0;touch-action:none}
 input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(90deg,rgba(var(--accent-rgb),.85) var(--fill,0%),rgba(255,255,255,.18) var(--fill,0%))}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:calc(18px / var(--hx-ar));margin-top:calc(1.5px - 9px / var(--hx-ar));border:0;background:var(--hx-on) center/100% 100% no-repeat}
@@ -126,7 +128,13 @@ input[type=range]::-moz-range-thumb{width:18px;height:16px;border:0;border-radiu
 
 /* Volume: hex −/+ joined by a glass well */
 .volume,.npvol{display:grid;grid-template-columns:58px 1fr 58px;gap:10px;align-items:center}
-.volume .hb,.npvol .hb{width:58px;font-size:22px;font-weight:300}
+.volume{position:relative;grid-template-columns:auto auto minmax(0,1fr) auto auto;gap:8px}
+.volume .hb.side{width:44px;font-size:inherit}.volume .side svg{width:50%;height:50%}
+#light-open.off{color:#ffb98a}
+.light-pop{position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:5}
+.light-pop .brightness{background:rgba(16,24,40,.94);box-shadow:0 12px 30px rgba(0,0,0,.45)}
+.web-on .volume :is(#light-open,#fullscreen){display:none}
+.volume .hb:not(.side),.npvol .hb{width:58px;font-size:22px;font-weight:300}
 .vol-label::before{content:"VOLUME";display:block;font-size:8.5px;font-weight:600;letter-spacing:.26em;color:var(--ink3);margin-bottom:1px}
 .vol-label{min-height:46px;border-radius:12px;font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--ink2);font-variant-numeric:tabular-nums}
 footer{display:flex;justify-content:center;gap:8px}
@@ -374,7 +382,7 @@ footer .quiet::before{content:"";width:9px;height:calc(9px / var(--hx-ar));backg
 .linkcard.offline h4{color:#ffc9c2}
 
 @media(max-width:359px){:root{--gut:12px}h1,.ptitle{font-size:30px}.apps button{padding:0 9px;font-size:12px}.skip .hb{width:54px}.skip .big{width:74px}.skip .sm{width:42px}}
-@media(max-height:680px){.shell{gap:9px;padding-top:calc(env(safe-area-inset-top) + 12px)}h1{font-size:28px}.brightness{height:46px}.volume .hb{width:52px}.volume{grid-template-columns:52px 1fr 52px}}
+@media(max-height:680px){.shell{gap:9px;padding-top:calc(env(safe-area-inset-top) + 12px)}h1{font-size:28px}.brightness{height:46px}.volume .hb:not(.side){width:52px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.spinner{animation-duration:3s}}
 
 .sheet select.language-select{width:100%;min-height:48px;padding:10px 14px;border:1px solid var(--hair);border-radius:12px;background:#111b2b;color:#fff;font-size:16px}
@@ -447,7 +455,7 @@ footer .quiet::before{content:"";width:9px;height:calc(9px / var(--hx-ar));backg
 .webtab-open b,.webtab-open small{display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .webtab-open b{font-weight:500;font-size:14px}.webtab-open small{color:var(--ink3);font-size:12px}
 .webtab-close{width:52px;min-height:52px;padding:0;border:0;border-radius:0;background:none;font-size:22px;font-weight:300;color:var(--ink2)}
-.web-on .notice,.web-on .phone-media,.web-on .topbar{display:none!important}
+.web-on .notice,.web-on .phone-media{display:none!important}
 .hive.webnav-on.pointer .pad span,.hive.webnav-on.pointer .pad small{margin-right:48px}
 .web-on #type-open{display:none}
 .webrecent{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
@@ -479,7 +487,6 @@ footer .quiet::before{content:"";width:9px;height:calc(9px / var(--hx-ar));backg
   #remote:not(.media-first) .controls{display:contents}
   #remote:not(.media-first) .home-head{grid-area:1/1}
   #remote:not(.media-first) .notice{grid-area:2/1}
-  #remote:not(.media-first) .topbar{grid-area:3/1;align-self:center}
   #remote:not(.media-first) .volume{grid-area:4/1}
   #remote:not(.media-first) #foot{grid-area:5/1}
   #remote:not(.media-first) .browse{grid-area:1/2/-1/3}
@@ -513,7 +520,10 @@ footer .quiet::before{content:"";width:9px;height:calc(9px / var(--hx-ar));backg
 /* next to the app buttons on a narrow phone the labels go, the icons stay */
 @media(max-width:439px){#remote[data-media=yt] .layout-pick span{display:none}}
 #remote:not([data-layout=player]) .phone-media,#remote[data-media]:not([data-layout=player]) .viz-next{display:none!important}
-#remote .phone-media{margin-bottom:0;min-height:42px}
+#remote .phone-media{margin:0;min-height:36px;flex:1 1 100%;width:100%;font-size:12px;background:rgba(255,255,255,.04);border-color:var(--hair-soft);border-radius:11px}
+/* the tabs over a narrow phone: icons only once the Pad/Both/Player switch or Stream needs the room */
+@media(max-width:439px){#remote[data-media] .apps button[data-app] span{display:none}#remote[data-media] .apps button[data-app] .ico{display:block}#remote[data-media] .apps button[data-app]{width:38px;padding:0}}
+@media(max-width:399px){.apps .stream span{display:none}.apps .stream{width:38px;padding:0}}
 
 /* Pad: no player at all, the pad gets the room. */
 #remote[data-layout=pad] #yt,#remote[data-layout=pad] #mc{display:none!important}
@@ -538,7 +548,6 @@ footer .quiet::before{content:"";width:9px;height:calc(9px / var(--hx-ar));backg
 #remote[data-media=movie][data-layout=both] .skip .hb{width:40px;font-size:11px}
 #remote[data-media=movie][data-layout=both] .skip .big{width:48px;font-size:17px}
 /* a short phone keeps the brightness row for Pad and gives its room to the pad in Both */
-@media(max-height:760px){#remote[data-layout=both] .topbar,#remote[data-media=yt][data-layout=player] .topbar{display:none}}
 
 /* Player: the player fills the screen above the volume. */
 #remote[data-media=yt][data-layout=player] :is(#yt,#mc):not([hidden]){flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none;align-content:center;padding:14px;gap:clamp(6px,1.6dvh,14px) 8px}
@@ -551,7 +560,7 @@ footer .quiet::before{content:"";width:9px;height:calc(9px / var(--hx-ar));backg
 #remote[data-media=yt][data-layout=player] .controls{flex:none}
 #remote.media-first{gap:clamp(6px,1.2dvh,12px)}
 #remote.media-first .controls{gap:clamp(6px,1.2dvh,14px)}
-#remote.media-first :is(.topbar,#foot){display:none}
+#remote.media-first #foot{display:none}
 #remote.media-first :is(#nowplaying,#buffer):not([hidden]){flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none;gap:clamp(8px,1.5dvh,14px);padding:clamp(12px,2dvh,16px)}
 #remote.media-first #nowplaying>.timeline{margin-top:auto}
 @media(max-height:700px){
@@ -563,3 +572,5 @@ footer .quiet::before{content:"";width:9px;height:calc(9px / var(--hx-ar));backg
   #remote.media-first :is(.nextbtn,.wide,.npvol .hb){min-height:42px}
   #remote.media-first .npvol .hb{width:50px}
 }
+.home-head .mast-text{flex:1 1 auto;min-width:0}.home-head .mast-text>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nowplaying .phone-media{flex:none}

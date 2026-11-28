@@ -142,6 +142,7 @@ class Preview(SimpleHTTPRequestHandler):
                        "volume": 45, "muted": False, "brightness": {"level": 80, "available": True},
                        "fullscreen": True, "screen_off": False, "timer": {"active": False},
                        "torbox": {"configured": True}, "remote": {"connected": True, "count": 1},
+                       "sharing": {"media": True, "airplay": False},
                        "updates": {"status": "up_to_date", "message": "Your TV is up to date."}, **extra})
         elif path == "/api/system":
             gb = 1024 ** 3

@@ -316,7 +316,8 @@
     if (!state && window.NexusTv) window.NexusTv.postMessage(JSON.stringify({action: 'share'}));
     state = s;
     $('show-on-tv').hidden = !s.sharing?.media && !s.sharing?.airplay;
-    $('show-on-tv').textContent = s.sharing?.source ? 'Sharing on TV' : 'Show on TV';
+    $('show-on-tv').querySelector('span').textContent = s.sharing?.source ? 'Sharing' : 'Stream';
+    $('show-on-tv').classList.toggle('selected', Boolean(s.sharing?.source));
     if (!setState && !settingsAsked) { settingsAsked = true; loadSettings(); }   // node shape + Home's photo
     pair.hidden = true; $('connection').hidden = false;
     connected(Boolean(s.gui), s.gui ? '● Connected' : '● TV starting');
@@ -350,6 +351,7 @@
       light.available === false ? 'Run setup-privileges.sh on the TV to allow brightness control' : '';
     const power = $('screen-off');
     power.classList.toggle('off', off);
+    $('light-open').classList.toggle('off', off);
     power.setAttribute('aria-pressed', String(off));
     power.setAttribute('aria-label', off ? 'Turn the TV screen back on' : 'Turn the TV screen off');
     $('brightness-level').classList.toggle('off', off);
@@ -597,6 +599,9 @@
     if (kind) { r.dataset.media = kind; r.dataset.layout = layout; } else { delete r.dataset.media; delete r.dataset.layout; }
     r.classList.toggle('media-first', view === 'buffering' || (kind === 'movie' && layout === 'player'));
     $('layout-pick').hidden = !kind;
+    // "Show in phone media controls" lives in the player box that is showing (only in Player).
+    const host = kind === 'movie' ? $('nowplaying') : !$('mc').hidden ? $('mc') : !$('yt').hidden ? $('yt') : null;
+    if (host && $('phone-media').parentElement !== host) host.appendChild($('phone-media'));
     document.querySelectorAll('#layout-pick [data-layout]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.layout === layout)));
     return layout;
   }
@@ -1258,6 +1263,20 @@
   // A plain toggle: the server reads the live X state, so a press always flips
   // the screen even if this phone is looking at a poll that is a second old.
   $('screen-off').onclick = () => fire('screen');
+  // Brightness and screen off sit behind the sun button beside the volume, so they cost the pad no height.
+  let lightTimer = 0;
+  function showLight(open) {
+    $('light-pop').hidden = !open;
+    $('light-open').setAttribute('aria-expanded', String(open));
+    $('light-open').classList.toggle('lit', open);
+    clearTimeout(lightTimer);
+    if (open) lightTimer = setTimeout(() => { if (!draggingBrightness) showLight(false); }, 6000);
+  }
+  $('light-open').onclick = () => showLight($('light-pop').hidden);
+  $('light-pop').addEventListener('pointerdown', () => showLight(true));
+  document.addEventListener('pointerdown', e => {
+    if (!$('light-pop').hidden && !e.target.closest('#light-pop,#light-open')) showLight(false);
+  });
   $('seek').addEventListener('pointerdown', () => draggingSeek = true);
   $('seek').addEventListener('input', () => {
     const v = Number($('seek').value), max = Number($('seek').max);
