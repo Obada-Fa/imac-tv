@@ -2728,7 +2728,13 @@ class Controller:
                 if kind not in ("movie", "series"):
                     raise ValueError("Type must be movie or series")
                 skip = _count(skip, "skip", 0)
-                return {"items": [_card(m) for m in _addon(addons.catalog, kind, "top", skip=skip)[:50]]}
+                genres = addons.CATALOG_GENRES[kind]
+                genre = params.get("genre") or None
+                if genre is not None and genre not in genres:
+                    raise ValueError("Unknown genre")
+                extra = {"genre": genre} if genre else {}
+                metas = _addon(addons.catalog, kind, "top", skip=skip, **extra)
+                return {"items": [_card(m) for m in metas[:50]], "genres": genres}
             if action == "find":
                 query = params.get("query")
                 query = query.strip() if isinstance(query, str) else ""

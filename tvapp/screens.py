@@ -840,8 +840,7 @@ class RailsScreen(Screen):
             r.start()
 
 
-GENRES = {"movie": ["Action", "Comedy", "Drama", "Thriller", "Sci-Fi", "Horror", "Animation", "Documentary"],
-          "series": ["Drama", "Comedy", "Crime", "Animation", "Sci-Fi", "Mystery", "Documentary", "Reality-TV"]}
+GENRES = addons.CATALOG_GENRES if addons else {"movie": [], "series": []}
 
 
 class BrowseScreen(RailsScreen):

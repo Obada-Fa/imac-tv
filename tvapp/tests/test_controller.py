@@ -442,7 +442,13 @@ class PlayMediaTests(unittest.TestCase):
         cat.assert_called_once_with("movie", "top", skip=20)
         self.assertEqual(len(out["items"]), 50)
         self.assertEqual(out["items"][0], {"id": "tt1", "type": "movie", "name": "A", "year": "1999", "poster": "p"})
-        for bad in ({"type": "tv"}, {"type": "movie", "skip": -1}):
+        self.assertEqual(out["genres"], server.addons.CATALOG_GENRES["movie"])
+        with mock.patch.object(server.addons, "catalog", return_value=metas[:3]) as cat:
+            out = c.action("browse", {"type": "series", "genre": "Crime"})
+        cat.assert_called_once_with("series", "top", skip=0, genre="Crime")
+        self.assertEqual(len(out["items"]), 3)
+        for bad in ({"type": "tv"}, {"type": "movie", "skip": -1}, {"type": "movie", "genre": "Crime"},
+                    {"type": "series", "genre": "../x"}):
             with self.assertRaises(ValueError):
                 c.action("browse", bad)
         with mock.patch.object(server.addons, "catalog", side_effect=server.addons.AddonError("down")):

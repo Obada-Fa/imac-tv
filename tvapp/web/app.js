@@ -1556,7 +1556,7 @@
   // ---- Tabs: Remote / Movies / Series / Search ----
   let tab = 'remote', titleToken = 0, findFocused = false, catalogKeyboard = null;
   try { const t = sessionStorage.getItem('tab'); if (['remote', 'movie', 'series', 'search', 'settings'].includes(t)) tab = t; } catch (e) {}
-  const loaded = {movie: false, series: false}, items = {movie: [], series: []}, busy = {};
+  const loaded = {movie: false, series: false}, busy = {};
   let continueItems = null;
 
   function updateTabbar() {
@@ -2244,33 +2244,73 @@
     } catch (e) { /* Keep the last known history if the request fails. */ }
   }
 
-  async function loadTab(type, more) {
-    if (busy[type]) return;
-    if (!more && loaded[type]) return;
-    const pane = $(type === 'movie' ? 'tab-movie' : 'tab-series');
-    busy[type] = true;
-    pane.querySelector('.spin').hidden = false;
-    pane.querySelector('.more').hidden = true;
-    try {
-      const jobs = [send('browse', {type, skip: more ? items[type].length : 0})];
-      if (!more) jobs.push(refreshContinue());
-      const r = await jobs[0];
-      if (!r) throw new Error('Not connected');
-      const list = data(r).items || [];
-      items[type] = more ? items[type].concat(list) : list;
-      fill(pane.querySelector('.pbrowse .grid'), list, more);
-      loaded[type] = true;
-      pane.querySelector('.more').hidden = !list.length;
-      if (jobs[1]) await jobs[1];
-      const cont = (continueItems || []).filter(i => i.type === type);
-      pane.querySelector('.cont').hidden = !cont.length;
-      fill(pane.querySelector('.hrow'), cont, false);
-      if (!list.length && !more && !items[type].length) message('Nothing to show here yet');
-    } catch (e) { /* toast already shown by send() */ }
-    busy[type] = false;
-    pane.querySelector('.spin').hidden = true;
+  // Movies / Series: rows like the TV's screen (Popular, then one per genre), each swiped sideways.
+  // A row loads when it nears the screen and fetches its next page as it nears its own end.
+  const railSeen = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting) { railSeen.unobserve(e.target); loadRail(e.target); }
+  }, {rootMargin: '300px 0px'}) : null;
+  function makeRail(pane, type, title, genre) {
+    const sec = document.createElement('section'); sec.className = 'rail';
+    sec.dataset.type = type; if (genre) sec.dataset.genre = genre;
+    sec.rail = {count: 0, done: false, busy: false};
+    const h = document.createElement('h3'); h.textContent = title;
+    const row = document.createElement('div'); row.className = 'hrow';
+    for (let i = 0; i < 4; i++) {
+      const g = document.createElement('div'); g.className = 'poster ghost';
+      g.innerHTML = '<div class="art"></div><div class="nm">&nbsp;</div>'; row.append(g);
+    }
+    row.addEventListener('scroll', () => {
+      if (row.scrollLeft + row.clientWidth * 2.5 >= row.scrollWidth) loadRail(sec, true);
+    }, {passive: true});
+    sec.append(h, row); pane.querySelector('.rails').append(sec);
+    return sec;
   }
-  document.querySelectorAll('.pane .more').forEach(b => b.onclick = () => loadTab(b.closest('.pane').dataset.type, true));
+  async function loadRail(sec, more) {
+    const st = sec.rail, row = sec.querySelector('.hrow');
+    if (st.busy || st.done || (more && !st.count) || !online) return null;
+    st.busy = true;
+    let r = null;
+    try {
+      const params = {type: sec.dataset.type, skip: more ? st.count : 0};
+      if (sec.dataset.genre) params.genre = sec.dataset.genre;
+      r = data(await api('/api/commands', {action: 'browse', params}));
+      const seen = new Set([...row.querySelectorAll('.poster:not(.ghost)')].map(p => p.dataset.id));
+      const list = (r.items || []).filter(i => i.id && !seen.has(i.id));
+      if (!more) row.replaceChildren();
+      for (const item of list) { const p = posterEl(item); p.dataset.id = item.id; row.append(p); }
+      st.count += (r.items || []).length;
+      st.done = !(r.items || []).length;
+      if (!more && !list.length) sec.hidden = true;
+    } catch (e) {
+      if (!more) { sec.hidden = true; st.failed = true; }
+      r = null;
+    }
+    st.busy = false;
+    return r;
+  }
+
+  async function loadTab(type) {
+    if (busy[type] || loaded[type]) return;
+    const pane = $(type === 'movie' ? 'tab-movie' : 'tab-series'), rails = pane.querySelector('.rails');
+    busy[type] = true;
+    rails.replaceChildren();
+    const noun = type === 'movie' ? 'movies' : 'series';
+    const top = makeRail(pane, type, 'Popular ' + noun, null);
+    const cont = refreshContinue();
+    const r = await loadRail(top);
+    if (r) {
+      loaded[type] = true;
+      for (const g of r.genres || []) {
+        const sec = makeRail(pane, type, g, g);
+        if (railSeen) railSeen.observe(sec); else loadRail(sec);
+      }
+    } else {
+      rails.replaceChildren();
+      message(online ? `Couldn't load ${noun}. Open the tab again to retry.` : 'Not connected');
+    }
+    await cont;
+    busy[type] = false;
+  }
 
   // ---- Title sheet ----
   // Quality picked on the phone ('' = best match); kept on this phone only. The Arabic choice lives on the TV per show.

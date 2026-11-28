@@ -246,7 +246,15 @@ class Preview(SimpleHTTPRequestHandler):
                 app["favorite"] = bool(params.get("favorite"))
                 type(self).apps_rev += 1
                 return self.json(self.apps_payload())
-            if action in ("browse", "continue", "find"):
+            if action == "browse":                       # one page of 20 per row, three pages deep
+                kind, genre, skip = params.get("type"), params.get("genre") or "Popular", int(params.get("skip") or 0)
+                genres = {"movie": ["Action", "Comedy", "Drama", "Thriller", "Sci-Fi", "Horror", "Animation", "Documentary"],
+                          "series": ["Drama", "Comedy", "Crime", "Animation", "Sci-Fi", "Mystery", "Documentary", "Reality-TV"]}[kind]
+                time.sleep(0.3)
+                items = [{"id": f"tt{kind}{genre}{n}", "type": kind, "name": f"{genre} title {n + 1}", "year": "2024",
+                          "poster": None} for n in range(skip, skip + 20)] if skip < 60 else []
+                return self.json({"result": {"items": items, "genres": genres}})
+            if action in ("continue", "find"):
                 conan = {"id": "tt0131179", "type": "series", "name": "Detective Conan", "year": "1996", "poster": None}
                 return self.json({"result": {"items": [conan] if action != "continue" else []}})
             if action == "title":

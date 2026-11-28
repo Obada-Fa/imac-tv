@@ -57,6 +57,11 @@ def _path(*parts):
     return "/".join(quote(str(p), safe=":") for p in parts)
 
 
+# The genre rails Movies/Series show under "Popular", on the TV (screens.BrowseScreen) and the phone (browse action).
+CATALOG_GENRES = {"movie": ["Action", "Comedy", "Drama", "Thriller", "Sci-Fi", "Horror", "Animation", "Documentary"],
+                  "series": ["Drama", "Comedy", "Crime", "Animation", "Sci-Fi", "Mystery", "Documentary", "Reality-TV"]}
+
+
 def catalog(kind, catalog_id="top", genre=None, skip=0):
     _check_type(kind)
     extra = []
