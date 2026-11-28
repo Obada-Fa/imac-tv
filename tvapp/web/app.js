@@ -584,6 +584,31 @@
   }
   $('viz-next').onclick = () => { send('viz_next').then(() => setTimeout(refresh, 600)).catch(() => {}); };
 
+  // Pad / Both / Player: while something plays, the phone shows the pad, the player, or a one-row player over
+  // the pad. Movies and YouTube/music each keep their own choice. Nothing on the remote scrolls.
+  const LAYOUTS = ['pad', 'both', 'player'], LAYOUT_DEFAULT = {movie: 'player', yt: 'both'};
+  let layouts = {...LAYOUT_DEFAULT}, layoutView = 'browse';
+  try { Object.assign(layouts, JSON.parse(localStorage.getItem('remote-layout') || '{}')); } catch (e) {}
+  function applyLayout(view) {
+    layoutView = view;
+    const kind = view === 'playing' ? 'movie' : view === 'browse' && (!$('yt').hidden || !$('mc').hidden) ? 'yt' : '';
+    const layout = kind ? (LAYOUTS.includes(layouts[kind]) ? layouts[kind] : LAYOUT_DEFAULT[kind]) : '';
+    const r = $('remote');
+    if (kind) { r.dataset.media = kind; r.dataset.layout = layout; } else { delete r.dataset.media; delete r.dataset.layout; }
+    r.classList.toggle('media-first', view === 'buffering' || (kind === 'movie' && layout === 'player'));
+    $('layout-pick').hidden = !kind;
+    document.querySelectorAll('#layout-pick [data-layout]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.layout === layout)));
+    return layout;
+  }
+  document.querySelectorAll('#layout-pick [data-layout]').forEach(b => b.onclick = () => {
+    const kind = $('remote').dataset.media;
+    if (!kind) return;
+    layouts[kind] = b.dataset.layout;
+    try { localStorage.setItem('remote-layout', JSON.stringify(layouts)); } catch (e) {}
+    if (state) renderView(state, state.playback || {}, (state.media && state.media.name) || (state.playback || {}).title);
+    else applyLayout(layoutView);
+  });
+
   function renderView(s, pb, name) {
     const help = s.playback_suggestion;
     playbackPromptId = help ? help.id : null;
@@ -602,16 +627,16 @@
       if (view !== 'browse') { keyboard.close(); showTab('remote'); }
       if (view !== 'playing') { subDelay = 0; sigs = {}; if (sheetName === 'subs' || sheetName === 'audio') closeSheet(); }
     }
-    $('remote').classList.toggle('media-first', view !== 'browse');
     const source = youtubePlaybackSource(s.youtube_now, s.music_cast);
     renderYoutube(source === 'youtube' ? s.youtube_now : null, view);
     renderMusic(source === 'music' ? s.music_cast : null, view);
     renderViz(s.visualizer, view);
+    const layout = applyLayout(view);
     $('apps').hidden = view === 'playing';
-    $('browse').hidden = view !== 'browse';
+    $('browse').hidden = view === 'buffering' || layout === 'player';
     $('buffer').hidden = view !== 'buffering';
-    $('nowplaying').hidden = view !== 'playing';
-    $('mode').hidden = view !== 'browse';
+    $('nowplaying').hidden = view !== 'playing' || layout === 'pad';
+    $('mode').hidden = $('browse').hidden;
     if (view === 'buffering') {
       const b = s.buffering || {};
       $('buf-name').textContent = name || 'Starting…';

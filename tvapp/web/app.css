@@ -94,7 +94,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:16px;border:0;border-radiu
 
 /* ---- Remote: the honeycomb ---- */
 .controls{display:flex;flex-direction:column;gap:14px;flex:1;min-height:0}
-.media-first>.masthead{order:-2}.media-first>.controls{order:-1;flex:none}
+.media-first>.masthead{order:-2}.media-first>.controls{order:-1}
 .browse{display:flex;flex-direction:column;gap:12px;margin-top:auto}
 .hive{position:relative;width:min(100%,var(--hive-w,346px));aspect-ratio:var(--hive-ar,1.42);margin:4px auto 0}
 .dpad{position:absolute;inset:0;pointer-events:none}
@@ -132,7 +132,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:16px;border:0;border-radiu
 footer{display:flex;justify-content:center;gap:8px}
 footer .quiet{min-height:40px;padding:0 14px;display:inline-flex;align-items:center;gap:8px}
 footer .quiet::before{content:"";width:9px;height:calc(9px / var(--hx-ar));background:var(--hx-mark) center/100% 100% no-repeat}
-.controls[data-view=playing] .volume,.controls[data-view=playing]+footer #mode{display:none}
+.media-first .controls>.volume{display:none}
 
 /* ---- YouTube mini player ---- */
 .yt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:10px 12px}
@@ -458,12 +458,12 @@ footer .quiet::before{content:"";width:9px;height:calc(9px / var(--hx-ar));backg
 .home-head{align-items:center}
 .home-head h1.eyebrow{font-size:11px}
 #remote-activity{display:contents}
-#remote:not(.media-first){
+#remote{
   height:100vh;height:100dvh;min-height:0;
   padding:calc(env(safe-area-inset-top) + 8px) max(var(--gut),env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 75px) max(var(--gut),env(safe-area-inset-left));
   gap:clamp(4px,1dvh,10px)
 }
-#remote:not(.media-first) .controls,.browse{min-height:0;gap:clamp(4px,1dvh,10px)}
+#remote .controls,.browse{min-height:0;gap:clamp(4px,1dvh,10px)}
 .browse{flex:1;margin:0}
 .pad-space{flex:1;min-height:0;container-type:size;display:grid;place-items:center}
 .pad-space .hive{margin:0;width:min(100%,var(--hive-w),calc(100cqh * var(--hive-ar)))}
@@ -503,13 +503,63 @@ footer .quiet::before{content:"";width:9px;height:calc(9px / var(--hx-ar));backg
 #ime-tray button{flex:0 0 46px}
 #ime-dock [aria-pressed=true],#ime-dock [aria-expanded=true]{background:var(--accent);color:var(--navy)}
 
-/* YouTube overview on the main remote: compact on short phones so the pad keeps a usable size. */
-#remote:not(.media-first) .phone-media{margin-bottom:0;min-height:42px}
-@media(max-height:760px){
-  #remote:not(.media-first) .phone-media{min-height:36px}
-  #remote:not(.media-first) .yt{padding:6px 10px;gap:2px 8px}
-  #remote:not(.media-first) .yt-main{min-height:36px}
-  #remote:not(.media-first) .yt-main img{width:64px;height:36px;border-radius:8px}
-  #remote:not(.media-first) .yt-ctl .hb{width:42px}#remote:not(.media-first) .yt-ctl #yt-play{width:50px}
-  #remote:not(.media-first) .yt-mode{display:none!important}
+/* ---- Pad / Both / Player: what the remote shows while something plays. The page never scrolls. ---- */
+.layout-pick{display:flex;padding:3px;gap:2px;border:1px solid var(--hair);border-radius:13px;background:var(--glass);flex:none}
+.layout-pick button{min-height:34px;min-width:40px;padding:0 9px;display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid transparent;background:none;border-radius:10px;font-size:12.5px;font-weight:500;color:var(--ink3);box-shadow:none!important}
+.layout-pick svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.layout-pick [aria-pressed=true]{color:#fff;border-color:rgba(255,255,255,.55);background:rgba(255,255,255,.1)}
+#remote[data-media] .home-head .mast-text{display:none}
+#remote[data-media] .home-head{justify-content:space-between}
+/* next to the app buttons on a narrow phone the labels go, the icons stay */
+@media(max-width:439px){#remote[data-media=yt] .layout-pick span{display:none}}
+#remote:not([data-layout=player]) .phone-media,#remote[data-media]:not([data-layout=player]) .viz-next{display:none!important}
+#remote .phone-media{margin-bottom:0;min-height:42px}
+
+/* Pad: no player at all, the pad gets the room. */
+#remote[data-layout=pad] #yt,#remote[data-layout=pad] #mc{display:none!important}
+
+/* Both: the player is one row over the pad. */
+#remote[data-layout=both] .yt{flex-wrap:nowrap;padding:5px 6px 5px 8px;gap:4px}
+#remote[data-layout=both] .yt-main{flex:1 1 0;min-height:40px;gap:10px}
+#remote[data-layout=both] .yt-main img{width:60px;height:34px;border-radius:7px}
+#remote[data-layout=both] .mc .yt-main img{width:38px;height:38px}
+#remote[data-layout=both] .yt-text b{font-size:14px}
+#remote[data-layout=both] :is(.yt-seek,.yt-mode,#yt-prev,#yt-back,#yt-fwd,#mc-prev,#mc-stop){display:none!important}
+#remote[data-layout=both] .yt-ctl{flex:none;gap:0}
+#remote[data-layout=both] .yt-ctl .hb{width:40px}
+#remote[data-layout=both] .yt-ctl :is(#yt-play,#mc-play){width:48px}
+#remote[data-layout=both] .yt-show{min-height:36px}
+#remote[data-media=movie][data-layout=both] #nowplaying{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 6px 6px 12px}
+#remote[data-media=movie][data-layout=both] #nowplaying>*{order:2;flex-basis:100%}
+#remote[data-media=movie][data-layout=both] #nowplaying>.np-head{order:0;flex:1 1 0;min-width:0}
+#remote[data-media=movie][data-layout=both] #nowplaying>.skip{order:1;flex:none;gap:0}
+#remote[data-media=movie][data-layout=both] :is(#np-poster,#np-sub,.np-titles .eyebrow,#np-more-open,.timeline,#np-next,.pickers,.npvol,.stop,.skip .sm){display:none!important}
+#remote[data-media=movie][data-layout=both] .np-titles h2{font-size:15px;font-weight:400;-webkit-line-clamp:1;overflow-wrap:normal;white-space:nowrap;text-overflow:ellipsis;display:block}
+#remote[data-media=movie][data-layout=both] .skip .hb{width:40px;font-size:11px}
+#remote[data-media=movie][data-layout=both] .skip .big{width:48px;font-size:17px}
+/* a short phone keeps the brightness row for Pad and gives its room to the pad in Both */
+@media(max-height:760px){#remote[data-layout=both] .topbar,#remote[data-media=yt][data-layout=player] .topbar{display:none}}
+
+/* Player: the player fills the screen above the volume. */
+#remote[data-media=yt][data-layout=player] :is(#yt,#mc):not([hidden]){flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none;align-content:center;padding:14px;gap:clamp(6px,1.6dvh,14px) 8px}
+#remote[data-media=yt][data-layout=player] .yt-main{flex-direction:column;align-items:stretch;gap:clamp(8px,1.6dvh,14px)}
+#remote[data-media=yt][data-layout=player] #yt-art{width:auto;max-width:100%;height:clamp(0px,calc(100dvh - 560px),30dvh);aspect-ratio:16/9;align-self:center;border-radius:12px}
+#remote[data-media=yt][data-layout=player] #mc-art{width:auto;max-width:100%;height:clamp(0px,calc(100dvh - 560px),30dvh);aspect-ratio:1;align-self:center;border-radius:12px}
+#remote[data-media=yt][data-layout=player] .yt-text b{font-size:17px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#remote[data-media=yt][data-layout=player] .yt-ctl .hb{width:56px}
+#remote[data-media=yt][data-layout=player] .yt-ctl :is(#yt-play,#mc-play){width:72px}
+#remote[data-media=yt][data-layout=player] .controls{flex:none}
+#remote.media-first{gap:clamp(6px,1.2dvh,12px)}
+#remote.media-first .controls{gap:clamp(6px,1.2dvh,14px)}
+#remote.media-first :is(.topbar,#foot){display:none}
+#remote.media-first :is(#nowplaying,#buffer):not([hidden]){flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none;gap:clamp(8px,1.5dvh,14px);padding:clamp(12px,2dvh,16px)}
+#remote.media-first #nowplaying>.timeline{margin-top:auto}
+@media(max-height:700px){
+  #remote.media-first .np-head img{width:40px;height:60px}
+  #remote.media-first .skip .sm{display:none}
+  #remote.media-first .skip .big{width:72px}
+  #remote.media-first .card h2{font-size:19px}
+  #remote.media-first :is(.pickers button){min-height:46px}
+  #remote.media-first :is(.nextbtn,.wide,.npvol .hb){min-height:42px}
+  #remote.media-first .npvol .hb{width:50px}
 }

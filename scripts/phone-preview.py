@@ -57,6 +57,7 @@ def sample_apps(count):
 class Preview(SimpleHTTPRequestHandler):
     arabic_choice = "auto"
     native_bridge = None
+    playing = False
     apps = []
     max_favorites = 6
     apps_rev = 1
@@ -68,6 +69,10 @@ class Preview(SimpleHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")   # edits to tvapp/web show on the next reload
+        super().end_headers()
 
     def json(self, data, status=200):
         body = json.dumps(data).encode()
@@ -127,6 +132,12 @@ class Preview(SimpleHTTPRequestHandler):
                 extra["music_cast"] = {"status": "Playing", "title": "Blinding Lights", "artist": "The Weeknd",
                                        "art": "/api/yt-thumb.jpg", "source": "cast", "position": 74, "duration": 200,
                                        "can_next": True, "can_prev": True, "updated": time.time()}
+            if self.playing:
+                extra["app"] = "player"
+                extra["playback"] = {"active": True, "paused": False, "position": 1312, "duration": 2580,
+                                     "subtitles": [{"id": 1, "lang": "en", "selected": True}], "audio": []}
+                extra["media"] = {"name": "Detective Conan", "season": 1, "episode": 12, "episode_name": "The Moonlight Sonata Murder",
+                                  "next": {"season": 1, "episode": 13, "name": "Next case"}}
             self.json({**{"apps_rev": self.apps_rev}, "app": "home", "phase": "ready", "gui": True, "playback": {"active": False},
                        "volume": 45, "muted": False, "brightness": {"level": 80, "available": True},
                        "fullscreen": True, "screen_off": False, "timer": {"active": False},
@@ -295,12 +306,14 @@ if __name__ == "__main__":
     ap.add_argument("--max-favorites", type=int, default=6)
     ap.add_argument("--music", action="store_true", help="Pretend a song is cast to the TV from YouTube Music")
     ap.add_argument("--youtube", action="store_true", help="Pretend YouTube plays on the TV (the Remote tab's YouTube overview)")
+    ap.add_argument("--playing", action="store_true", help="Pretend an episode plays on the TV (the Now playing card)")
     ap.add_argument("--desktop-app", action="store_true", help="Pretend a desktop app is selected on the TV (touchpad view)")
     args = ap.parse_args()
     Preview.apps = sample_apps(args.apps)
     Preview.max_favorites = args.max_favorites
     Preview.youtube = args.youtube
     Preview.music = args.music
+    Preview.playing = args.playing
     if args.desktop_app:
         Preview.desktop_app = next(a["id"] for a in Preview.apps if a["kind"] == "desktop")
     if args.native_bridge:
