@@ -22,6 +22,30 @@ import widgets
 import wallpapers
 from media.config import DEFAULTS
 
+ASSETS = ROOT / "tvapp" / "assets"
+
+
+def preview_background():
+    """The phone's Background settings from the shipped pictures (ids are file stems), plus an empty mode."""
+    modes = []
+    for mid, name, desc in wallpapers.BUILTIN:
+        pics = []
+        if mid != wallpapers.FOCUS:
+            credits = json.loads((ASSETS / mid / "credits.json").read_text())
+            for f in sorted((ASSETS / mid).glob("*.jpg")):
+                info = credits.get(f.name, {})
+                pics.append({"id": f.stem, "name": info.get("name") or f.stem.replace("-", " ").title(),
+                             "credit": info.get("credit", ""), "width": 3840, "height": 2160, "on": True})
+        else:
+            pics = [{"id": "bing-1", "name": "Photo of the day", "credit": "Bing", "width": 0, "height": 0, "on": True}]
+        modes.append({"id": mid, "name": name, "kind": "feed" if mid == wallpapers.FOCUS else "library",
+                      "builtin": True, "desc": desc, "count": len(pics), "pictures": pics,
+                      "cover": pics[0]["id"] if pics else None})
+    modes.append({"id": "u0000aaaa", "name": "Family", "kind": "library", "builtin": False, "desc": "Your pictures",
+                  "count": 0, "pictures": [], "cover": None})
+    source = widgets.DEFAULT_CONFIG["background"]
+    return {"source": source, "wanted": source, "modes": modes, "removed": [], "formats": ["jpeg", "png"]}
+
 
 SAMPLE_APPS = ["Brave", "RustDesk", "Firefox", "Files", "Terminal", "VLC media player", "Spotify", "Steam", "LibreOffice Writer",
                "Settings", "Calculator", "Text Editor", "OBS Studio", "GIMP", "Kodi",
@@ -162,28 +186,15 @@ class Preview(SimpleHTTPRequestHandler):
             self.json({"outputs": [], "trial": {"active": False}, "display_error": "",
                        "torbox": {"configured": True}, "fields": settings_model.FIELDS,
                        "values": settings_model.values(widgets.parse_config({}), DEFAULTS),
-                       "background": {"source": widgets.DEFAULT_CONFIG["background"],
-                                      "wanted": widgets.DEFAULT_CONFIG["background"], "retro": []},
+                       "background": preview_background(),
                        "youtube_close_after_paused_min": 0})
-        elif path in {f"/api/themes/{key}.jpg" for key in wallpapers.BUNDLED}:
-            source = Path(path).stem
-            body = Path(wallpapers.pictures(source)[0]["path"]).read_bytes()
+        elif path.startswith("/api/bg/thumb/"):
+            mode, pid = path.split("/")[4:6]
+            picture = ASSETS / mode / (pid + ".jpg")
+            body = (picture if mode in wallpapers.BUILTIN_IDS and picture.is_file()
+                    else ROOT / "tvapp/assets/preview-stremio-space.png").read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "image/jpeg")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-        elif path == "/api/yt-thumb.jpg":
-            body = Path(wallpapers.pictures(next(iter(wallpapers.BUNDLED)))[0]["path"]).read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "image/jpeg")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-        elif path == "/api/themes/focus.jpg":
-            body = (ROOT / "tvapp/assets/preview-stremio-space.png").read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "image/png")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

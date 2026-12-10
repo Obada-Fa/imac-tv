@@ -373,6 +373,11 @@ footer .quiet::before{content:"";width:9px;height:calc(9px / var(--hx-ar));backg
 .bgitem span{display:block;padding:7px 10px 0;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bgitem small{display:block;padding:1px 10px 8px;font-size:11px;color:var(--ink3)}
 .bgtick{display:none}
+.ptile-new{border-style:dashed;background:none}.ptile-new::after{display:none}
+.ptile-new .mk.plus{position:absolute;left:12px;top:12px}
+.bg-mode-actions{margin:4px 0 0}.bg-mode-actions button{min-height:40px;font-size:13px}
+.bgsheet{display:flex;flex-direction:column;gap:8px;margin:6px 0 10px}.bgsheet h3{margin:8px 2px 0;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink3)}
+.bgsheet button{min-height:48px;border-radius:12px;font-size:15px}.bgsheet .danger{color:#ffb7ad}
 .bgdel{position:absolute;right:2px;top:2px;width:44px;height:38px;min-height:0;padding:0;border:0;background:none;font-size:13px;color:#fff;text-shadow:0 1px 3px #000;box-shadow:none!important}
 .addtile{display:flex;align-items:center;gap:14px;min-height:58px;padding:8px 14px;border-style:dashed;border-color:var(--hair);text-align:left;font-size:14px;font-weight:500;width:100%}
 .addtile span{display:flex;flex-direction:column;gap:2px}.addtile small{font-size:11.5px;color:var(--ink3);font-weight:400}

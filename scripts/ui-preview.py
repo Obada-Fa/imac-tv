@@ -62,6 +62,12 @@ def main():
         stack.enter_context(mock.patch.object(homescreen.ambient, "Library", return_value=None))
         stack.enter_context(mock.patch.object(homescreen.AmbientHomeScreen, "preload"))
         stack.enter_context(mock.patch.object(settings, "cmd", return_value=None))
+        import wallpapers
+        import widgets
+        wallpapers.Modes(scratch).seed()                 # the shipped wallpaper modes, with Retro chosen
+        no_focus = mock.Mock(items=lambda off=(): [], thumb_path=lambda *a: None, get=lambda pid: None)
+        stack.enter_context(mock.patch.object(wallpapers.Modes, "focus", return_value=no_focus))   # no Focus cache
+        widgets.save_keys(scratch, {"background": "retro"})
         art = ROOT / "tvapp/assets/preview-stremio-space.png"
         def load_art(_url, width, height, done):
             done(screens.cover_pixbuf(art, width, height))
@@ -229,6 +235,16 @@ def main():
                 capture(shell, "settings" if i == 0 else "settings-" + category.lower(), page.tabs[i])
             page.choice_sheet("Node shape", ["hexagon", "octagon"], "hexagon", lambda value: None)
             capture(shell, "setting-choice", shell.sheet["default"])
+            shell.close_sheet()
+            page.select_category("Appearance")
+            new = next(b for row in page.rows for b in row if b.sel_key == ("bg", "+new"))
+            shell.show_all()
+            while Gtk.events_pending():
+                Gtk.main_iteration()
+            page.scroll.get_vadjustment().set_value(new.translate_coordinates(page.content, 0, 0)[1] - shell.px(60))
+            capture(shell, "settings-pictures", new)
+            page.picture_options("retro", page.modes.pictures("retro")[0]["id"])
+            capture(shell, "settings-picture", shell.sheet["default"])
             shell.close_sheet()
             pairing.show_power_sheet(shell)
             capture(shell, "power", shell.sheet["default"])

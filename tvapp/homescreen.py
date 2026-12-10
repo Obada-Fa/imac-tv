@@ -27,7 +27,6 @@ import sys
 
 import screens
 from screens import Screen, text_label, cover_pixbuf
-import backgrounds
 import wallpapers
 import gl_ambient
 import gpu
@@ -132,7 +131,7 @@ def photo_label(item):
     cap = (item.get("caption") or "").strip()
     credit = (item.get("credit") or "").strip()
     source = item.get("source") or ""
-    src = {"bing": "Bing", "wikimedia": "Wikimedia Commons", **wallpapers.NAMES}.get(source, source)
+    src = item.get("source_name") or {"bing": "Bing", "wikimedia": "Wikimedia Commons"}.get(source, "")
     parts = []
     for x in (credit, src):
         if x and x not in parts:
@@ -570,11 +569,10 @@ class AmbientHomeScreen(Screen):
         self.loading = False
         self.current_item = None
         self.library = ambient.Library(screens.DATA, shell.sw, shell.sh) if ambient else None
-        self.retro = backgrounds.Backgrounds(screens.DATA)
-        threading.Thread(target=self.retro.seed, args=(backgrounds.SEED_DIR,), daemon=True).start()
-        self.collections = {source: wallpapers.Collection(source) for source in wallpapers.BUNDLED}
+        self.modes = wallpapers.Modes(screens.DATA)
         self.bg_source = self.cfg["background"]
-        self.bg_off = tuple(self.cfg["retro_off"])
+        self.bg_off = tuple(self.cfg["bg_off"].get(self.bg_source, ()))
+        threading.Thread(target=self.seed_modes, daemon=True).start()
         self.bg_gen = 0                              # bumped on a source change: stale preloads are dropped
         self.home_mtime = self.home_stamp()
         self.style = self.cfg["style"]
@@ -790,12 +788,25 @@ class AmbientHomeScreen(Screen):
 
     # ---- photos
     def provider(self):
-        """(provider, switched-off ids) for the chosen background; an empty Retro library falls back to Focus."""
-        if self.bg_source == "retro" and self.retro.count():
-            return self.retro, self.bg_off
-        if self.bg_source in wallpapers.BUNDLED:
-            return self.collections[self.bg_source], ()
-        return self.library, ()
+        """(provider, switched-off ids) for the chosen mode; an empty, removed or unknown mode falls back to Focus."""
+        mode = self.modes.get(self.bg_source)
+        lib = self.modes.library(self.bg_source) if mode else None
+        if lib is not None and lib.count():
+            return lib, self.bg_off
+        return self.library, (self.bg_off if self.bg_source == wallpapers.FOCUS else ())
+
+    def seed_modes(self):
+        """Shipped pictures arrive in the built-in modes; a first start showed Focus until they did."""
+        if self.modes.seed():
+            GLib.idle_add(self.modes_seeded)
+
+    def modes_seeded(self):
+        if (self.current_item or {}).get("source") != self.bg_source:
+            self.bg_gen += 1
+            self.pending = None
+            self.loading = False
+            self.preload()
+        return False
 
     def preload(self):
         prov, off = self.provider()
@@ -807,7 +818,7 @@ class AmbientHomeScreen(Screen):
         def work():
             item, surf = None, None
             try:
-                item = prov.next(off) if prov is self.retro else prov.next()
+                item = prov.next(off)
                 if item:
                     surf = load_surface(item["path"], self.shell.sw, self.shell.sh)   # (photo, blurred copy)
                     trace = traced(item["path"], self.shell.sw, self.shell.sh) if self.style == "network" else None
@@ -836,7 +847,7 @@ class AmbientHomeScreen(Screen):
             return
         self.home_mtime = stamp
         cfg = widgets.load_config(screens.DATA)
-        self.set_background(cfg["background"], tuple(cfg["retro_off"]))
+        self.set_background(cfg["background"], tuple(cfg["bg_off"].get(cfg["background"], ())))
 
     def set_background(self, source, off):
         if (source, off) == (self.bg_source, self.bg_off):

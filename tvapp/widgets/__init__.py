@@ -29,15 +29,15 @@ DEFAULT_CONFIG = {
     "gpu_viz": "auto",           # GPU_VIZ below: auto = draw the visualizer on the GPU when one is found
     "qr_style": "glass",
     "clock_style": "glass",      # CLOCK_STYLES below
-    "background": "topographic", # used until a theme is explicitly selected
-    "retro_off": [],             # retro background ids switched off (everything is on by default)
+    "background": "topographic", # wallpaper mode id (wallpapers.Modes); used until one is explicitly selected
+    "bg_off": {},                # {mode id: [picture ids paused / hidden]} (everything is on by default)
 }
 STYLES = ("network", "bubbles")
 NODE_SHAPES = ("hexagon", "octagon")
 TILE_SHAPES = ("rounded", "chamfer")
 QR_STYLES = ("glass", "light")
 CLOCK_STYLES = ("glass", "constellation", "analog", "simple", "drift")
-BACKGROUNDS = tuple(wallpapers.NAMES)
+OFF_ID = re.compile(r"[A-Za-z0-9._-]{1,80}")
 SHAPE_MODES = ("photo", "photo+animals", "off")
 GPU_VIZ = ("auto", "on", "off")
 
@@ -95,6 +95,27 @@ def _int(v, default, lo, hi):
     return max(lo, min(hi, int(v)))
 
 
+def _off_ids(ids):
+    return sorted({i for i in ids if isinstance(i, str) and OFF_ID.fullmatch(i)})[:400] if isinstance(ids, list) else []
+
+
+def parse_off(raw):
+    """{mode: [ids]} of paused/hidden pictures; a home.json from before modes had Retro's in `retro_off`."""
+    off = raw.get("bg_off") if isinstance(raw.get("bg_off"), dict) else {}
+    out = {m: _off_ids(ids) for m, ids in list(off.items())[:64] if wallpapers.valid_mode_id(m)}
+    if "retro" not in out and isinstance(raw.get("retro_off"), list):
+        out["retro"] = _off_ids(raw["retro_off"])
+    return {m: ids for m, ids in out.items() if ids or m == "retro"}
+
+
+def off_update(cfg, mode, ids):
+    """home.json keys that set one mode's paused pictures (keeps Retro's entry so `retro_off` is never read again)."""
+    off = dict(cfg["bg_off"])
+    off[mode] = sorted(set(ids))
+    off.setdefault("retro", [])
+    return {"bg_off": {m: v for m, v in off.items() if v or m == "retro"}}
+
+
 def parse_config(raw):
     """Merge a decoded home.json over the defaults; anything malformed falls back."""
     cfg = {"widgets": list(DEFAULT_CONFIG["widgets"]), "weather": {},
@@ -104,7 +125,7 @@ def parse_config(raw):
            "gpu_viz": DEFAULT_CONFIG["gpu_viz"],
            "qr_style": DEFAULT_CONFIG["qr_style"], "clock_style": DEFAULT_CONFIG["clock_style"],
            "background": DEFAULT_CONFIG["background"],
-           "retro_off": []}
+           "bg_off": {}}
     cfg.update(transparency=True, visual_effects=True)
     if not isinstance(raw, dict):
         return cfg
@@ -119,11 +140,9 @@ def parse_config(raw):
         cfg["qr_style"] = raw["qr_style"]
     if raw.get("clock_style") in CLOCK_STYLES:
         cfg["clock_style"] = raw["clock_style"]
-    if raw.get("background") in BACKGROUNDS:
+    if wallpapers.valid_mode_id(raw.get("background")):
         cfg["background"] = raw["background"]
-    off = raw.get("retro_off")
-    if isinstance(off, list):
-        cfg["retro_off"] = sorted({i for i in off if isinstance(i, str) and re.fullmatch(r"[0-9a-f]{12}", i)})[:400]
+    cfg["bg_off"] = parse_off(raw)
     if raw.get("shapes") in SHAPE_MODES:
         cfg["shapes"] = raw["shapes"]
     if isinstance(raw.get("visualizer"), bool):

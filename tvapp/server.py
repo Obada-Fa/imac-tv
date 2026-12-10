@@ -477,8 +477,9 @@ class Controller:
         self.action_lock = threading.RLock()
         self.settings_lock = threading.Lock()
         self.updater = updater.Updater(BASE.parent, DATA, running="")   # Home shows an available update on its island
-        self.retro = backgrounds.Backgrounds(DATA)
-        threading.Thread(target=self.retro.seed, args=(backgrounds.SEED_DIR,), daemon=True).start()
+        self.modes = wallpapers.Modes(DATA)
+        self.retro = self.modes.library("retro")
+        threading.Thread(target=self.modes.seed, daemon=True).start()
         self.home_lock = threading.Lock()
         self.selection_path = DATA / "selection.json"
         selection = self._read_json(self.selection_path, {})
@@ -2266,20 +2267,103 @@ class Controller:
         return {"mic": mic, "mic_muted": mic and PHONE_MIC.muted, "speaker": PHONE_SPEAKER.active}
 
     SETTINGS_ACTIONS = ("display_trial", "display_keep", "display_revert", "youtube_close",
-                        "background_set", "retro_toggle", "retro_remove", "setting_set", "music_cast_service", "wifi", "bluetooth")
+                        "background_set", "retro_toggle", "retro_remove", "bg_toggle", "bg_remove", "bg_rename",
+                        "bg_copy", "bg_mode_create", "bg_mode_rename", "bg_mode_delete", "bg_modes_restore",
+                        "setting_set", "music_cast_service", "wifi", "bluetooth")
+
+    def bg_pictures(self, mode, cfg):
+        """A mode's pictures for the phone: [{id, name, credit, width, height, on}] (no file paths)."""
+        return [{k: v for k, v in i.items() if k != "path"}
+                for i in self.modes.pictures(mode["id"], cfg["bg_off"].get(mode["id"], ()))]
 
     def background_state(self):
         cfg = widgets.load_config(DATA)
-        lib = self.retro.list()
-        ids = {i["id"] for i in lib}
-        off = [i for i in cfg["retro_off"] if i in ids]
-        if len(off) >= len(ids):
-            off = []                        # nothing left on: Home shows them all
-        for i in lib:
-            i["on"] = i["id"] not in off
-        return {"source": "photos" if cfg["background"] == "retro" and not lib else cfg["background"],
-                "wanted": cfg["background"], "retro": lib,
+        modes = []
+        for m in self.modes.list():
+            pics = self.bg_pictures(m, cfg)
+            cover = next((i["id"] for i in pics if i["on"]), None)
+            modes.append(dict(m, count=len(pics), pictures=pics, cover=cover))
+        by = {m["id"]: m for m in modes}
+        wanted = cfg["background"]
+        cur = by.get(wanted)
+        source = wanted if cur and (cur["kind"] == "feed" or cur["count"]) else wallpapers.FOCUS
+        return {"source": source, "wanted": wanted, "modes": modes, "removed": self.modes.removed(),
+                "retro": by["retro"]["pictures"] if "retro" in by else [],
                 "formats": backgrounds.supported_formats()}
+
+    def bg_mode(self, params, kind=None):
+        mode = self.modes.get(params.get("mode"))
+        if mode is None:
+            raise ValueError("That wallpaper mode no longer exists")
+        if kind and mode["kind"] != kind:
+            raise ValueError("Focus photos come from the internet: hide them, or save one into another mode")
+        return mode
+
+    def background_action(self, action, params):
+        """Wallpaper modes and their pictures, from the phone and the TV's Settings."""
+        if action in ("retro_toggle", "retro_remove"):           # older pages
+            action, params = action.replace("retro_", "bg_"), dict(params, mode="retro")
+        try:
+            with self.settings_lock:
+                return self._background_action(action, params)
+        except (backgrounds.BackgroundError, wallpapers.ModeError) as exc:
+            raise ValueError(str(exc))
+
+    def _background_action(self, action, params):
+        cfg = widgets.load_config(DATA)
+        extra = {}
+        if action == "background_set":
+            mode = self.modes.get(params.get("source"))
+            if mode is None:
+                raise ValueError("Unknown background theme")
+            if mode["kind"] == "library" and not self.modes.library(mode["id"]).count():
+                raise ValueError("Add a picture to %s first" % mode["name"])
+            widgets.save_keys(DATA, {"background": mode["id"]})
+        elif action == "bg_toggle":
+            mode, bid, enabled = self.bg_mode(params), params.get("id"), params.get("enabled")
+            pics = self.bg_pictures(mode, cfg)
+            ids = {i["id"] for i in pics}
+            if not isinstance(enabled, bool) or bid not in ids:
+                raise ValueError("That background no longer exists")
+            off = set(cfg["bg_off"].get(mode["id"], ())) & ids
+            if enabled:
+                off.discard(bid)
+            else:
+                off.add(bid)
+                if len(off) >= len(ids):
+                    raise ValueError("Keep at least one %s background on" % mode["name"])
+            widgets.save_keys(DATA, widgets.off_update(cfg, mode["id"], off))
+        elif action == "bg_remove":
+            mode = self.bg_mode(params, "library")
+            self.modes.library(mode["id"]).remove(params.get("id"))
+        elif action == "bg_rename":
+            mode = self.bg_mode(params, "library")
+            self.modes.library(mode["id"]).rename(params.get("id"), params.get("name"))
+        elif action == "bg_copy":
+            mode, to = self.bg_mode(params), self.modes.get(params.get("to"))
+            if to is None or to["kind"] != "library":
+                raise ValueError("Choose one of your picture modes")
+            pid = params.get("id")
+            src = self.modes.focus().get(pid) if mode["kind"] == "feed" else self.modes.library(mode["id"]).get(pid)
+            if not src:
+                raise ValueError("That background no longer exists")
+            name = (src.get("caption") or src.get("name") or "Picture")[:60] + Path(src["path"]).suffix
+            extra = {"copied": self.modes.library(to["id"]).import_file(src["path"], name, credit=src.get("credit"))}
+        elif action == "bg_mode_create":
+            extra = {"created": self.modes.create(params.get("name"))}
+        elif action == "bg_mode_rename":
+            self.modes.rename(self.bg_mode(params)["id"], params.get("name"))
+        elif action == "bg_mode_delete":
+            mode = self.bg_mode(params)
+            self.modes.delete(mode["id"])
+            keys = {"bg_off": {m: v for m, v in cfg["bg_off"].items() if m != mode["id"]}}
+            keys["bg_off"].setdefault("retro", [])
+            if cfg["background"] == mode["id"]:
+                keys["background"] = wallpapers.FOCUS
+            widgets.save_keys(DATA, keys)
+        elif action == "bg_modes_restore":
+            extra = {"restored": self.modes.restore()}
+        return dict(extra, background=self.background_state())
 
     def settings(self):
         """Editable preferences, TorBox state, backgrounds, and timed display trial."""
@@ -2403,37 +2487,8 @@ class Controller:
                     json.dump(user, f, indent=2)
                 os.replace(tmp, path)
             return {"youtube_close_after_paused_min": minutes}
-        if action == "background_set":
-            source = params.get("source")
-            if source not in widgets.BACKGROUNDS:
-                raise ValueError("Unknown background theme")
-            if source == "retro" and not self.retro.list():
-                raise ValueError("Add a retro picture first")
-            with self.settings_lock:
-                widgets.save_keys(DATA, {"background": source})
-            return {"background": self.background_state()}
-        if action == "retro_toggle":
-            bid, enabled = params.get("id"), params.get("enabled")
-            lib = self.retro.list()
-            if not isinstance(enabled, bool) or not any(i["id"] == bid for i in lib):
-                raise ValueError("That background no longer exists")
-            with self.settings_lock:
-                off = set(widgets.load_config(DATA)["retro_off"]) & {i["id"] for i in lib}
-                if enabled:
-                    off.discard(bid)
-                else:
-                    off.add(bid)
-                    if len(off) >= len(lib):
-                        raise ValueError("Keep at least one Retro background on")
-                widgets.save_keys(DATA, {"retro_off": sorted(off)})
-            return {"background": self.background_state()}
-        if action == "retro_remove":
-            try:
-                with self.settings_lock:
-                    self.retro.remove(params.get("id"))
-            except backgrounds.BackgroundError as exc:
-                raise ValueError(str(exc))
-            return {"background": self.background_state()}
+        if action in ("background_set", "retro_toggle", "retro_remove") or action.startswith("bg_"):
+            return self.background_action(action, params)
         if display is None:
             raise RuntimeError("Display control is not available")
         try:
@@ -3164,37 +3219,18 @@ class Handler(BaseHTTPRequestHandler):
             self._note_presence()
             self.respond(200, CONTROL.settings())
             return
-        theme = re.fullmatch(r"/api/themes/([a-z]+)\.jpg", parsed.path)
-        if theme and (theme[1] == "focus" or theme[1] in wallpapers.BUNDLED):
+        thumb = re.fullmatch(r"/api/bg/thumb/([a-z][a-z0-9-]{1,31})/([A-Za-z0-9._-]{1,80})", parsed.path)
+        if thumb:
             if not self.authorised(parsed.query):
                 self.respond(401, {"error": "Pair this phone using the code on the TV"})
                 return
-            if theme[1] == "focus":
-                import ambient
-                items = ambient.Library(DATA, 320, 180).items()
-            else:
-                items = wallpapers.pictures(theme[1])
-            if not items:
-                self.respond(404, {"error": "No Focus photos cached yet"})
-                return
-            try:
-                pix = backgrounds.GdkPixbuf.Pixbuf.new_from_file_at_scale(items[0]['path'], 320, 180, True)
-                ok, body = pix.save_to_bufferv('jpeg', [], [])
-            except Exception:
-                self.respond(404, {"error": "Preview unavailable"})
-                return
-            self.send_response(200)
-            self.send_header('Content-Type', 'image/jpeg')
-            self.send_header('Cache-Control', 'private, max-age=60')
-            self.send_header('Content-Length', str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self.bg_thumb(thumb[1], thumb[2])
             return
         if parsed.path.startswith("/api/retro/thumb/"):
             if not self.authorised(parsed.query):
                 self.respond(401, {"error": "Pair this phone using the code on the TV"})
                 return
-            self.retro_thumb(parsed.path.rsplit("/", 1)[1])
+            self.bg_thumb("retro", parsed.path.rsplit("/", 1)[1])
             return
         if parsed.path == "/api/pair-status":
             # The code goes only to this PC itself (the TV app, `nexus-tv-pair`) and to paired phones:
@@ -3233,7 +3269,8 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def retro_upload(self, parsed):
-        """Raw image bytes in the body (?name=file.jpg, optional &replace=<id>): kept at full resolution."""
+        """Raw image bytes in the body (?mode=<library mode>&name=file.jpg, optional &replace=<id>): kept at full
+        resolution. /api/retro/upload is the same with mode=retro."""
         if not self.authorised(parsed.query):
             self.respond(401, {"error": "Phone is not paired"})
             return
@@ -3244,6 +3281,10 @@ class Handler(BaseHTTPRequestHandler):
         q = parse_qs(parsed.query)
         name = (q.get("name") or ["background"])[0]
         replace = (q.get("replace") or [None])[0]
+        mode_id = "retro" if parsed.path == "/api/retro/upload" else (q.get("mode") or [""])[0]
+        mode = CONTROL.modes.get(mode_id)
+        if mode is None or mode["kind"] != "library":
+            raise ValueError("Choose one of your picture modes")
         tmp_dir = DATA / "retro-incoming"
         tmp_dir.mkdir(mode=0o700, exist_ok=True)
         tmp = tmp_dir / ("%d-%d.upload" % (os.getpid(), threading.get_ident()))
@@ -3258,15 +3299,15 @@ class Handler(BaseHTTPRequestHandler):
                     left -= len(block)
             try:
                 with CONTROL.settings_lock:
-                    res = CONTROL.retro.import_file(tmp, name, replace)
+                    res = CONTROL.modes.library(mode_id).import_file(tmp, name, replace)
             except backgrounds.BackgroundError as exc:
                 raise ValueError(str(exc))
         finally:
             tmp.unlink(missing_ok=True)
         self.respond(200, {"ok": True, "result": dict(res, background=CONTROL.background_state())})
 
-    def retro_thumb(self, bid):
-        path = CONTROL.retro.thumb_path(bid)
+    def bg_thumb(self, mode_id, bid):
+        path = CONTROL.modes.thumb_path(mode_id, bid)
         if not path:
             self.respond(404, {"error": "Not found"})
             return
@@ -3422,7 +3463,7 @@ class Handler(BaseHTTPRequestHandler):
                                                    q.get("name", ["Phone media"])[0], q.get("id", [None])[0])
                     self.respond(200, {"ok": True, "result": media})
                 return
-            if parsed.path == "/api/retro/upload":
+            if parsed.path in ("/api/retro/upload", "/api/bg/upload"):
                 self.retro_upload(parsed)
                 return
             if parsed.path == "/api/mic":

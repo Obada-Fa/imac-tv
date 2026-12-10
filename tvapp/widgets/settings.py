@@ -157,7 +157,7 @@ class SettingsScreen(Screen):
         self.busy = False
         self.qr_refresh = None
         self.signal = None
-        self.retro = backgrounds.Backgrounds(display.DATA)
+        self.modes = wallpapers.Modes(display.DATA)
         self.memory = getattr(shell, 'settings_memory', {'category': 'Appearance', 'controls': {}, 'scroll': {}})
         shell.settings_memory = self.memory
         self.category = self.memory['category']
@@ -1000,64 +1000,159 @@ class SettingsScreen(Screen):
         return False
 
     def render_background(self):
+        """Every wallpaper mode as a tile (OK uses it), then the pictures of the mode being looked at."""
         cfg = widgets.load_config(display.DATA)
-        lib = self.retro.list()
-        source = cfg["background"]
-        if source == "retro" and not lib:
-            source = "photos"
+        modes = self.modes.list()
+        by = {m['id']: m for m in modes}
+        pics = {m['id']: self.modes.pictures(m['id'], cfg['bg_off'].get(m['id'], ())) for m in modes}
+        source = cfg['background']
+        if source not in by or (by[source]['kind'] == 'library' and not pics[source]):
+            source = wallpapers.FOCUS
+        view = self.memory.get('bg_view')
+        if view not in by:
+            view = self.memory['bg_view'] = source
         home = self.shell.tops.get('home')
         photo = getattr(home, 'current_item', None) or {}
-        focus_cover = (photo.get('path') if photo.get('source') in ('bing', 'wikimedia') else None)
         self.section('Background')
-        choices = [
-            ('photos', 'Nature photography', focus_cover or ASSETS / 'preview-youtube-nature.png'),
-            ('retro', '%d pictures' % len(lib) if lib else 'Add pictures from your phone',
-             self.retro.thumb_path(lib[0]['id']) if lib else None),
-        ]
-        for key, description in wallpapers.BUNDLED.items():
-            choices.append((key, description, wallpapers.pictures(key)[0]['path']))
-        self.grid([self.picture_button(wallpapers.NAMES[key], sub, source == key, ('bg', key),
-                                       lambda k=key: self.choose_background(k), cover)
-                   for key, sub, cover in choices], columns=2)
-        if lib and source == "retro":
-            off = set(cfg["retro_off"])
-            on = {i["id"] for i in lib} - off or {i["id"] for i in lib}
-            self.section('Your pictures  ·  %d of %d on' % (len(on), len(lib)))
-            pictures = []
-            for item in lib:
-                bid = item['id']
-                pictures.append(self.picture_button(item['name'], 'In rotation' if bid in on else 'Paused',
-                                bid in on, ('bg', 'pic', bid), lambda b=bid: self.picture_options(b),
-                                self.retro.thumb_path(bid), width=300, height=169))
-            self.grid(pictures, columns=3)
+        tiles = []
+        for m in modes:
+            mine = pics[m['id']]
+            cover = next((i for i in mine if i['on']), None)
+            if m['kind'] == 'feed':
+                path = (photo.get('path') if photo.get('source') in ('bing', 'wikimedia') else None) or \
+                    (self.modes.thumb_path(m['id'], cover['id']) if cover else ASSETS / 'preview-youtube-nature.png')
+                sub = m['desc']
+            else:
+                path = self.modes.thumb_path(m['id'], cover['id']) if cover else None
+                sub = ('%d picture%s' % (len(mine), '' if len(mine) == 1 else 's')) if mine else 'No pictures yet'
+            tiles.append(self.picture_button(m['name'], sub, source == m['id'], ('bg', m['id']),
+                                             lambda k=m['id']: self.choose_background(k), path))
+        tiles.append(self.picture_button('New mode', 'Your own collection', False, ('bg', '+new'),
+                                         lambda: self.name_sheet('Name the new mode', '', lambda name: self.apply_setting(
+                                             'bg_mode_create', {'name': name}, ('bg', '+new'))), None))
+        self.grid(tiles, columns=2)
+        if self.modes.removed():
+            self.grid([self.button('Restore built-in modes', ', '.join(n for i, n, _ in wallpapers.BUILTIN
+                                                                     if i in self.modes.removed()),
+                                   False, ('bg', '+restore'), lambda: self.apply_setting('bg_modes_restore', {}, ('bg', '+restore')))])
+        mode, mine = by[view], pics[view]
+        on = sum(1 for i in mine if i['on'])
+        feed = mode['kind'] == 'feed'
+        if feed:
+            title = '%s  ·  %d photos, %d shown' % (mode['name'], len(mine), on)
+        else:
+            title = '%s  ·  %d of %d on' % (mode['name'], on, len(mine)) if mine else mode['name']
+        self.section(title)
+        self.grid([self.button('Mode options', 'Rename' + ('' if feed else ' or remove') + ' this mode', False,
+                               ('bg', 'mode', view), lambda: self.mode_options(view))])
+        if feed:
+            self.note('New photos arrive every day. Hide one to skip it, or save it into one of your modes to keep it.')
+        elif not mine:
+            self.note('Add pictures from the phone: Settings → Appearance → Background on the Nexus TV page.')
+        tiles = []
+        for item in mine:
+            bid = item['id']
+            sub = ('Shown' if item['on'] else 'Hidden') if feed else ('In rotation' if item['on'] else 'Paused')
+            tiles.append(self.picture_button(item['name'], sub, item['on'], ('bg', 'pic', bid),
+                                             lambda b=bid: self.picture_options(view, b),
+                                             self.modes.thumb_path(view, bid), width=300, height=169))
+        self.grid(tiles, columns=3)
 
     def picture_button(self, title, sub, current, key, action, path, width=440, height=248):
         px = self.shell.px
         return glass.PictureTile(self.shell, self.backdrop, self.look, title, sub,
                                  art_surface(path, px(width), px(height)), current, action, key, width, height)
 
-    def picture_options(self, bid):
-        item = next((item for item in self.retro.list() if item['id'] == bid), None)
-        if not item:
+    def choose_background(self, mode_id):
+        """OK on a mode tile: use it and show its pictures; an empty one is only opened, to fill it."""
+        self.memory['bg_view'] = mode_id
+        mode = self.modes.get(mode_id)
+        if mode and mode['kind'] == 'library' and not self.modes.library(mode_id).count():
+            self.shell.toast('Add pictures to %s from your phone, then choose it' % mode['name'], 5)
+            self.rerender(('bg', mode_id))
             return
-        enabled = bid not in widgets.load_config(display.DATA)['retro_off']
-        self.choice_sheet(item['name'], ['toggle', 'remove'], None,
-                          lambda action: self.toggle_retro(bid) if action == 'toggle' else self.confirm_remove(bid),
-                          labels=['Pause in rotation' if enabled else 'Include in rotation', 'Remove picture…'])
+        self.apply_setting('background_set', {'source': mode_id}, ('bg', mode_id))
 
-    def toggle_retro(self, bid):
-        lib = self.retro.list()
+    def mode_options(self, mode_id):
+        mode = self.modes.get(mode_id)
+        if not mode:
+            return
+        actions, labels = ['rename'], ['Rename…']
+        if mode_id != wallpapers.FOCUS:
+            actions.append('delete')
+            labels.append('Remove mode…' if mode['builtin'] else 'Delete mode and its pictures…')
+        rename = lambda: self.name_sheet('Rename ' + mode['name'], mode['name'], lambda name: self.apply_setting(
+            'bg_mode_rename', {'mode': mode_id, 'name': name}, ('bg', 'mode', mode_id)))
+        delete = lambda: self.choice_sheet(
+            ('Remove %s? Restore built-in modes brings it back.' if mode['builtin'] else
+             'Delete %s and its pictures? This can\'t be undone.') % mode['name'], [False, True], False,
+            lambda yes: self.delete_mode(mode_id) if yes else None, labels=['Cancel', 'Remove' if mode['builtin'] else 'Delete'])
+        self.choice_sheet(mode['name'], actions, None, lambda a: rename() if a == 'rename' else delete(), labels=labels)
+
+    def delete_mode(self, mode_id):
+        self.memory['bg_view'] = None
+        self.apply_setting('bg_mode_delete', {'mode': mode_id}, ('bg', wallpapers.FOCUS))
+
+    def picture_options(self, mode_id, bid):
+        mode = self.modes.get(mode_id)
         cfg = widgets.load_config(display.DATA)
-        off = set(cfg["retro_off"]) & {i["id"] for i in lib}
-        if bid in off:
-            off.discard(bid)
-        else:
-            off.add(bid)
-            if len(off) >= len(lib):
-                self.shell.toast("Keep at least one Retro background on", 4)
+        item = next((i for i in self.modes.pictures(mode_id, cfg['bg_off'].get(mode_id, ())) if i['id'] == bid), None)
+        if not mode or not item:
+            return
+        feed = mode['kind'] == 'feed'
+        targets = [m for m in self.modes.list() if m['kind'] == 'library' and m['id'] != mode_id]
+        key = ('bg', 'pic', bid)
+        actions = [('toggle', ('Hide this photo' if item['on'] else 'Show this photo') if feed else
+                    ('Pause in rotation' if item['on'] else 'Include in rotation'))]
+        if not feed:
+            actions.append(('rename', 'Rename…'))
+        if targets:
+            actions.append(('copy', 'Save to a mode…' if feed else 'Copy to another mode…'))
+        if not feed:
+            actions.append(('remove', 'Remove picture…'))
+
+        def act(a):
+            if a == 'toggle':
+                self.apply_setting('bg_toggle', {'mode': mode_id, 'id': bid, 'enabled': not item['on']}, key)
+            elif a == 'rename':
+                self.name_sheet('Rename picture', item['name'], lambda name: self.apply_setting(
+                    'bg_rename', {'mode': mode_id, 'id': bid, 'name': name}, key))
+            elif a == 'copy':
+                self.choice_sheet('Save to which mode?', [m['id'] for m in targets], None,
+                                  lambda to: self.apply_setting('bg_copy', {'mode': mode_id, 'id': bid, 'to': to}, key),
+                                  labels=[m['name'] for m in targets])
+            elif a == 'remove':
+                self.choice_sheet('Remove this picture?', [False, True], False,
+                                  lambda yes: self.apply_setting('bg_remove', {'mode': mode_id, 'id': bid}, key) if yes else None,
+                                  labels=['Cancel', 'Remove'])
+        self.choice_sheet(item['name'], [a for a, _ in actions], None, act, labels=[l for _, l in actions])
+
+    def name_sheet(self, title, value, save):
+        """A one-line name typed with the phone's keyboard (or a real one), saved with OK."""
+        panel, inner = self.sheet_panel(title, 'Type with the phone keyboard, then Save')
+        entry = Gtk.Entry()
+        entry.get_style_context().add_class('set-entry')
+        entry.set_max_length(backgrounds.NAME_MAX)
+        entry.set_text(value)
+        field = glass.GlassField(self.shell, self.backdrop, self.look, entry)
+        px = self.shell.px
+        field.set_margin_start(px(30))
+        field.set_margin_end(px(30))
+        field.set_margin_bottom(px(8))
+        inner.pack_start(field, False, False, 0)
+
+        def submit():
+            try:
+                name = backgrounds.display_name(entry.get_text())
+            except backgrounds.BackgroundError as exc:
+                self.shell.toast(str(exc), 4)
                 return
-        widgets.save_keys(display.DATA, {"retro_off": sorted(off)})
-        self.rerender(("bg", "pic", bid))
+            self.shell.close_sheet()
+            save(name)
+        b = self.button('Save', '', False, ('save',), submit)
+        entry.connect('activate', lambda *_: submit())
+        inner.pack_start(b, False, False, 0)
+        self.shell.open_sheet('setting', panel, [[entry], [b]], default=entry)
 
     def rerender(self, key):
         self.render()
@@ -1066,24 +1161,11 @@ class SettingsScreen(Screen):
         if self.last_focus:
             self.last_focus.grab_focus()
 
-    def choose_background(self, source):
-        if source == "retro" and not self.retro.count():
-            self.shell.toast("Add a retro picture from your phone first", 4)
-            return
-        widgets.save_keys(display.DATA, {"background": source})
-        self.shell.toast("Theme: " + wallpapers.NAMES[source], 3)
-        self.rerender(("bg", source))
-
     def restore_scroll(self):
         if self.disposed:
             return False
         self.scroll.get_vadjustment().set_value(self.memory['scroll'].get(self.category, 0))
         return False
-
-    def confirm_remove(self, bid):
-        self.choice_sheet('Remove this picture?', [False, True], False,
-                          lambda yes: self.apply_setting('retro_remove', {'id': bid}) if yes else None,
-                          labels=['Cancel', 'Remove'])
 
     # ---- sheets: a glass panel over the scrim, same rows as the screen
     def sheet_panel(self, title, note=None, width=760):

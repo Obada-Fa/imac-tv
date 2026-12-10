@@ -119,19 +119,43 @@ class Library:
         os.replace(tmp, self.index_path)
 
     # ---- public ----
-    def items(self):
+    def items(self, off=()):
+        """Cached photos, newest first, without the hidden ones (`off`: ids). Hiding every one shows them all."""
         ims = sorted(self._read()["images"], key=lambda i: i.get("added", 0), reverse=True)
         out = []
         for i in ims:
             p = self.dir / Path(str(i["file"])).name
             if p.is_file():
                 out.append({"path": str(p), "caption": i.get("caption", ""), "credit": i.get("credit", ""),
-                            "source": i.get("source", "")})
+                            "source": i.get("source", ""), "id": str(i["id"])})
+        hidden = set(off)
+        return [i for i in out if i["id"] not in hidden] or out
+
+    def get(self, pid):
+        return next((i for i in self.items() if i["id"] == pid), None)
+
+    def thumb_path(self, pid, width=320):
+        """A small JPEG of a cached photo (made once, beside the cache), or None."""
+        item = self.get(pid)
+        if not item:
+            return None
+        thumbs = self.dir / "thumbs"
+        out = thumbs / (re.sub(r"[^A-Za-z0-9._-]", "_", pid) + ".jpg")
+        if not out.is_file():
+            try:
+                pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(item["path"], width, -1, True)
+                thumbs.mkdir(parents=True, exist_ok=True)
+                tmp = out.with_suffix(".tmp")
+                pb.savev(str(tmp), "jpeg", ["quality"], ["80"])
+                os.replace(tmp, out)
+            except Exception as exc:
+                _log("thumbnail:", exc)
+                return None
         return out
 
-    def next(self):
+    def next(self, off=()):
         with self._lock:
-            return self.rotation.pick(self.items())
+            return self.rotation.pick(self.items(off))
 
     def refresh_async(self, force=False, on_done=None):
         def run():
@@ -246,3 +270,7 @@ class Library:
                     p.unlink()
                 except OSError:
                     pass
+        thumbs = {re.sub(r"[^A-Za-z0-9._-]", "_", str(i["id"])) + ".jpg" for i in keep}
+        for p in (self.dir / "thumbs").glob("*.jpg"):
+            if p.name not in thumbs:
+                p.unlink(missing_ok=True)

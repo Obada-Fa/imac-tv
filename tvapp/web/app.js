@@ -1672,78 +1672,171 @@
     const min = setState.youtube_close_after_paused_min || 0;
     document.querySelectorAll('#yt-close button').forEach(b => b.classList.toggle('on', Number(b.dataset.min) === min));
   }
-  function themePreview(source, retro) {
-    if (source === 'retro') {
-      const cover = retro.find(r => r.on) || retro[0];
-      return cover ? '/api/retro/thumb/' + cover.id : '';
-    }
-    return '/api/themes/' + (source === 'photos' ? 'focus' : source) + '.jpg';
+  // Wallpaper modes: a tile per mode (tap = use it), then the pictures of the mode being looked at (bgView).
+  let bgView = '';
+  const bgModes = () => ((setState && setState.background && setState.background.modes) || []);
+  function modeCover(m) {
+    return m && m.cover ? '/api/bg/thumb/' + m.id + '/' + encodeURIComponent(m.cover) : '';
   }
   function skyFromSettings() {
     const bg = setState && setState.background;
-    if (bg) setSkyPhoto(themePreview(bg.source, bg.retro));
+    if (bg) setSkyPhoto(modeCover(bgModes().find(m => m.id === bg.source)));
   }
   function renderBackground() {
-    const bg = setState.background || {source: 'photos', retro: []};
+    const bg = setState.background || {source: 'photos', wanted: 'photos', modes: [], removed: []};
+    const modes = bg.modes || [];
+    if (!modes.some(m => m.id === bgView)) bgView = bg.source;
+    const view = modes.find(m => m.id === bgView);
+    const tiles = $('bg-source');
+    if (changed(tiles, modes.map(m => [m.id, m.name, m.count, m.cover]), bg.source)) {
+      tiles.replaceChildren();
+      for (const m of modes) {
+        const b = el('button', 'ptile'); b.type = 'button';
+        const on = m.id === bg.source;
+        b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+        const cover = modeCover(m);
+        if (cover) b.style.backgroundImage = `url("${cover}")`;
+        const text = el('span', 'pt-text');
+        text.append(el('b', '', m.name), el('small', '', m.kind === 'feed' ? m.desc : m.count ? m.count + ' picture' + (m.count === 1 ? '' : 's') : 'No pictures yet'));
+        b.append(text, el('i', 'hcheck'));
+        b.onclick = () => {
+          bgView = m.id;
+          if (m.kind === 'library' && !m.count) { $('bg-note').textContent = 'Add pictures to ' + m.name + ', then tap it to use it.'; renderBackground(); return; }
+          $('bg-note').textContent = '';
+          settingsCall('background_set', {source: m.id});
+        };
+        tiles.append(b);
+      }
+      const add = el('button', 'ptile ptile-new'); add.type = 'button';
+      const text = el('span', 'pt-text'); text.append(el('b', '', 'New mode'), el('small', '', 'Your own collection'));
+      add.append(el('i', 'mk plus'), text);
+      add.onclick = () => nameSheet('New mode', '', name => settingsCall('bg_mode_create', {name}).then(r => { if (r && r.created) { bgView = r.created; renderBackground(); } }));
+      tiles.append(add);
+    }
+    const restore = $('bg-restore');
+    restore.hidden = !(bg.removed || []).length;
+    restore.querySelector('small').textContent = (bg.removed || []).join(', ');
+    if (!view) return;
+    const feed = view.kind === 'feed';
+    const pics = view.pictures || [];
+    const active = pics.filter(r => r.on).length;
+    $('bg-mode-name').textContent = view.name;
+    $('bg-count').textContent = feed ? `${pics.length} photo${pics.length === 1 ? '' : 's'}, ${active} shown` : pics.length ? `${active} of ${pics.length} on` : 'empty';
+    $('bg-mode-remove').hidden = view.id === 'photos';
+    $('bg-mode-remove').textContent = view.builtin ? 'Remove mode' : 'Delete mode';
+    $('bg-add').hidden = feed;
+    $('bg-add-label').textContent = 'Add pictures to ' + view.name;
+    $('bg-mode-hint').textContent = feed ? 'New photos arrive every day. Tap one to hide it; ⋯ saves it into one of your modes to keep.' :
+      'Tap a picture to pause or include it.';
     const list = $('bg-list');
-    const rebuild = changed(list, bg);
-    if (rebuild) list.replaceChildren();
-    $('bg-retro').hidden = !bg.retro.length || bg.source !== 'retro';
-    for (const button of document.querySelectorAll('#bg-source button')) {
-      const on = button.dataset.src === bg.source;
-      const src = themePreview(button.dataset.src, bg.retro);
-      const url = src ? `url("${src}")` : '';
-      if (button.style.backgroundImage !== url) button.style.backgroundImage = url;
-      button.classList.toggle('on', on);
-      button.setAttribute('aria-pressed', String(on));
+    if (changed(list, view.id, pics)) {
+      list.replaceChildren();
+      for (const r of pics) {
+        const b = el('button', 'bgitem'); b.type = 'button';
+        b.classList.toggle('on', r.on);
+        b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', String(r.on));
+        const i = el('img'); i.alt = ''; i.loading = 'lazy'; i.src = '/api/bg/thumb/' + view.id + '/' + encodeURIComponent(r.id);
+        b.append(i, el('i', 'hcheck'), el('span', '', r.name), el('small', '', r.width ? r.width + ' × ' + r.height : (r.credit || '')));
+        b.onclick = () => settingsCall('bg_toggle', {mode: view.id, id: r.id, enabled: !r.on});
+        const d = el('button', 'bgdel', '⋯'); d.type = 'button';
+        d.setAttribute('aria-label', 'Options for ' + r.name);
+        d.onclick = ev => { ev.stopPropagation(); pictureSheet(view, r); };
+        const item = el('div', 'bgentry'); item.append(b, d); list.append(item);
+      }
     }
-    $('bg-retro-sub').textContent = bg.retro.length ? `${bg.retro.length} picture${bg.retro.length === 1 ? '' : 's'}` : 'Add your own pictures';
-    const active = bg.retro.filter(r => r.on).length;
-    $('bg-count').textContent = active + ' of ' + bg.retro.length + ' on';
-    for (const r of rebuild ? bg.retro : []) {
-      const b = el('button', 'bgitem'); b.type = 'button';
-      b.classList.toggle('on', r.on);
-      b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', String(r.on));
-      const i = el('img'); i.alt = ''; i.loading = 'lazy'; i.src = '/api/retro/thumb/' + r.id;
-      b.append(i, el('i', 'hcheck'), el('span', '', r.name), el('small', '', r.width + ' × ' + r.height));
-      b.onclick = () => settingsCall('retro_toggle', {id: r.id, enabled: !r.on});
-      const d = el('button', 'bgdel', '✕'); d.type = 'button';
-      d.setAttribute('aria-label', 'Remove ' + r.name);
-      d.onclick = ev => { ev.stopPropagation(); if (confirm('Remove "' + r.name + '"?')) settingsCall('retro_remove', {id: r.id}); };
-      const item = el('div', 'bgentry'); item.append(b, d); list.append(item);
-    }
-    $('bg-note').textContent = bg.wanted === 'retro' && !bg.retro.length ? 'No retro pictures yet, so Focus is showing.' : '';
+    $('bg-fallback').textContent = bg.wanted !== bg.source ? 'The chosen mode has no pictures, so Focus is showing.' : '';
   }
-  document.querySelectorAll('#bg-source button').forEach(b => b.onclick = () => {
-    const bg = (setState && setState.background) || {};
-    if (b.dataset.src === 'retro' && !(bg.retro || []).length) { $('bg-note').textContent = 'Add a picture first.'; return; }
-    settingsCall('background_set', {source: b.dataset.src});
-  });
+  // A small sheet of buttons (and optionally a name field) for modes and pictures.
+  function bgSheet(title, build) {
+    sheetName = 'bg'; sheet.hidden = false; updateTabbar();
+    $('sheet-title').textContent = title;
+    const content = $('sheet-content');
+    delete content.dataset.sig;
+    content.replaceChildren();
+    build(content);
+  }
+  function sheetButton(text, fn, cls) {
+    const b = el('button', cls || '', text); b.type = 'button'; b.onclick = fn; return b;
+  }
+  function nameSheet(title, value, save) {
+    bgSheet(title, content => {
+      const form = el('form'); form.autocomplete = 'off';
+      const input = el('input'); input.type = 'text'; input.maxLength = 60; input.value = value; input.dir = 'auto';
+      input.setAttribute('aria-label', 'Name'); input.enterKeyHint = 'done';
+      const row = el('div', 'sheet-row'); row.append(sheetButton('Save', null, 'primary')); row.firstChild.type = 'submit';
+      form.append(input, row);
+      form.onsubmit = ev => { ev.preventDefault(); const name = input.value.trim(); if (!name) return; closeSheet(); save(name); };
+      content.append(form);
+      setTimeout(() => { input.focus(); input.select(); }, 50);
+    });
+  }
+  function pictureSheet(mode, r) {
+    const feed = mode.kind === 'feed';
+    const targets = bgModes().filter(m => m.kind === 'library' && m.id !== mode.id);
+    bgSheet(r.name, content => {
+      if (r.credit) content.append(el('p', 'meta', r.credit));
+      const rows = el('div', 'bgsheet');
+      rows.append(sheetButton(feed ? (r.on ? 'Hide this photo' : 'Show this photo') : (r.on ? 'Pause in rotation' : 'Include in rotation'),
+        () => { closeSheet(); settingsCall('bg_toggle', {mode: mode.id, id: r.id, enabled: !r.on}); }));
+      if (!feed) rows.append(sheetButton('Rename…', () => nameSheet('Rename picture', r.name, name => settingsCall('bg_rename', {mode: mode.id, id: r.id, name}))));
+      if (targets.length) {
+        rows.append(el('h3', '', feed ? 'Save to' : 'Copy to'));
+        for (const t of targets) rows.append(sheetButton(t.name, () => { closeSheet(); settingsCall('bg_copy', {mode: mode.id, id: r.id, to: t.id}).then(res => {
+          if (res && res.copied) $('bg-note').textContent = res.copied.status === 'kept' ? t.name + ' already has it.' : 'Saved to ' + t.name + '.';
+        }); }));
+      }
+      if (!feed) rows.append(sheetButton('Remove picture', () => { if (confirm('Remove "' + r.name + '"?')) { closeSheet(); settingsCall('bg_remove', {mode: mode.id, id: r.id}); } }, 'danger'));
+      content.append(rows);
+    });
+  }
+  $('bg-mode-rename').onclick = () => {
+    const m = bgModes().find(x => x.id === bgView);
+    if (m) nameSheet('Rename ' + m.name, m.name, name => settingsCall('bg_mode_rename', {mode: m.id, name}));
+  };
+  $('bg-mode-remove').onclick = () => {
+    const m = bgModes().find(x => x.id === bgView);
+    if (!m) return;
+    const ask = m.builtin ? `Remove ${m.name}? "Restore built-in modes" brings it back.` : `Delete ${m.name} and its ${m.count} picture${m.count === 1 ? '' : 's'}? This can't be undone.`;
+    if (confirm(ask)) settingsCall('bg_mode_delete', {mode: m.id});
+  };
+  $('bg-restore').onclick = () => settingsCall('bg_modes_restore', {});
   $('bg-add').onclick = () => $('bg-file').click();
   $('bg-file').onchange = async ev => {
-    const f = ev.target.files[0]; ev.target.value = '';
-    if (!f || setBusy) return;
-    setBusy = true; $('bg-note').textContent = 'Sending ' + f.name + '…';
-    try {
-      const r = await fetch('/api/retro/upload?name=' + encodeURIComponent(f.name), {method: 'POST', credentials: 'same-origin', body: f});
-      const res = await r.json();
-      if (!r.ok) throw new Error(res.error || 'The TV did not accept that picture');
-      const st = res.result.status;
-      $('bg-note').textContent = st === 'added' ? 'Added.' : st === 'replaced' ? 'Replaced with the larger picture.' : 'Already have this picture (or a larger one).';
-      $('set-error').textContent = '';
-    } catch (err) { $('set-error').textContent = err.message; $('bg-note').textContent = ''; }
+    const files = Array.from(ev.target.files); ev.target.value = '';
+    const mode = bgView;
+    if (!files.length || setBusy) return;
+    setBusy = true;
+    const said = {added: 0, replaced: 0, kept: 0};
+    let failed = '';
+    for (const [n, f] of files.entries()) {
+      $('bg-note').textContent = `Sending ${f.name}` + (files.length > 1 ? ` (${n + 1} of ${files.length})…` : '…');
+      try {
+        const r = await fetch('/api/bg/upload?mode=' + encodeURIComponent(mode) + '&name=' + encodeURIComponent(f.name), {method: 'POST', credentials: 'same-origin', body: f});
+        const res = await r.json();
+        if (!r.ok) throw new Error(res.error || 'The TV did not accept that picture');
+        said[res.result.status] = (said[res.result.status] || 0) + 1;
+      } catch (err) { failed = f.name + ': ' + err.message; }
+    }
+    const parts = [];
+    if (said.added) parts.push(said.added + ' added');
+    if (said.replaced) parts.push(said.replaced + ' replaced with a sharper copy');
+    if (said.kept) parts.push(said.kept + ' already there');
+    $('bg-note').textContent = parts.length ? parts.join(', ') + '.' : '';
+    $('set-error').textContent = failed;
     setBusy = false;
     await loadSettings();
   };
   async function settingsCall(action, params) {
     if (setBusy) return;
     setBusy = true;
+    let result;
     try {
-      await send(action, params);
+      result = ((await send(action, params)) || {}).result;
       $('set-error').textContent = '';
     } catch (err) { $('set-error').textContent = err.message; }
     setBusy = false;
     await loadSettings();
+    return result;
   }
   function startTrial(output, mode, rate) {
     const t = setState && setState.trial;

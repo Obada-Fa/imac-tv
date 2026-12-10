@@ -1,12 +1,14 @@
-"""Retro background library: user-imported images kept at their original resolution.
+"""Picture library behind one wallpaper mode: images kept at their original resolution.
 
-DATA/retro/ holds the originals untouched (never the analysis copies or previews), index.json, and small
+Each library mode (wallpapers.Modes) has one: DATA/retro/ for Retro (its historic place), DATA/backgrounds/<mode>/
+for the others. The folder holds the originals untouched (never the analysis copies or previews), index.json, and small
 thumbs/ for the phone. Files copied straight into the folder are adopted on the next scan. Importing a picture
 with the same name as an existing one but more pixels replaces it in place (same id), so a higher-resolution
 version swaps in without losing the selection; Home's contour cache keys on size and mtime and re-traces it.
 
 Used by the phone server (import/list/choose) and Home (the provider: `next()` has the same boundary as
 ambient.Library.next, and leaves `reactive_paths` out so Home runs its contour analysis for Retro only).
+NAME_MAX bounds picture and mode names.
 """
 import fcntl
 import hashlib
@@ -31,6 +33,7 @@ MIN_WIDTH = 640
 MAX_IMAGES = 200
 SEED_DIR = Path(__file__).resolve().parent / "assets" / "retro"
 THUMB_W = 320
+NAME_MAX = 60
 CREDIT = "User-provided image"
 EXTS = {"jpeg": ".jpg", "png": ".png", "webp": ".webp", "bmp": ".bmp", "tiff": ".tif", "gif": ".gif",
         "avif": ".avif", "heif": ".heic", "jxl": ".jxl", "svg": ".svg"}
@@ -74,6 +77,16 @@ def _title(name):
     return (t[:60] or "Retro background")
 
 
+def display_name(name):
+    """A picture or mode name typed on the phone or TV: one line, no control characters, NAME_MAX long."""
+    if not isinstance(name, str):
+        raise BackgroundError("Type a name")
+    out = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]", " ", name)).strip()[:NAME_MAX].strip()
+    if not out:
+        raise BackgroundError("Type a name")
+    return out
+
+
 def clean_name(name):
     base = Path(str(name or "")).name
     base = re.sub(r"[\x00-\x1f]", "", base)[:120]
@@ -85,8 +98,9 @@ def valid_id(v):
 
 
 class Backgrounds:
-    def __init__(self, data_dir):
-        self.dir = Path(data_dir) / "retro"
+    def __init__(self, data_dir, folder="retro", source="retro", label=None):
+        self.dir = Path(data_dir) / folder
+        self.source, self.label = source, label
         self.thumbs = self.dir / "thumbs"
         self.index_path = self.dir / "index.json"
         self._lock = threading.RLock()
@@ -250,6 +264,20 @@ class Backgrounds:
             self._make_thumb(rec)
             return {"id": bid, "status": "replaced" if target else "added"}
 
+    def get(self, bid):
+        """The picture's record with its file path, or None."""
+        rec = next((r for r in self.scan() if r["id"] == bid), None) if valid_id(bid) else None
+        return dict(rec, path=str(self._file(rec))) if rec else None
+
+    def rename(self, bid, name):
+        name = display_name(name)
+        with self._lock:
+            images = self.scan()
+            if not any(r["id"] == bid for r in images):
+                raise BackgroundError("That background no longer exists")
+            self._write([dict(r, name=name) if r["id"] == bid else r for r in images])
+            return name
+
     def remove(self, bid):
         with self._lock:
             images = self.scan()
@@ -308,7 +336,7 @@ class Backgrounds:
         out = []
         for rec in on:
             out.append({"path": str(self._file(rec)), "caption": rec.get("name", ""), "credit": rec.get("credit") or CREDIT,
-                        "source": "retro", "id": rec["id"]})
+                        "source": self.source, "id": rec["id"], **({"source_name": self.label} if self.label else {})})
         return out
 
     def next(self, off=()):
