@@ -206,6 +206,24 @@ def _icon(cr, kind, cx, cy, s):
         cr.move_to(sx - t, sy)
         cr.line_to(sx + t, sy)
         cr.stroke()
+    elif kind == "games":        # a minimalist gamepad: rounded body, left D-pad cross, right two action dots
+        w, h, r = s * 1.36, s * 0.86, s * 0.36
+        x0, y0 = cx - w / 2, cy - h / 2
+        cr.new_sub_path()
+        for ax, ay, a in ((x0 + w - r, y0 + r, -90), (x0 + w - r, y0 + h - r, 0),
+                          (x0 + r, y0 + h - r, 90), (x0 + r, y0 + r, 180)):
+            cr.arc(ax, ay, r, math.radians(a), math.radians(a + 90))
+        cr.close_path()
+        cr.stroke()
+        dx, arm = cx - s * 0.28, s * 0.16
+        cr.move_to(dx - arm, cy)
+        cr.line_to(dx + arm, cy)
+        cr.move_to(dx, cy - arm)
+        cr.line_to(dx, cy + arm)
+        cr.stroke()
+        for bx, by in ((0.22, 0.08), (0.38, -0.08)):
+            cr.arc(cx + s * bx, cy + s * by, s * 0.065, 0, 2 * math.pi)
+            cr.fill()
     elif kind == "series":
         for i, dy in enumerate((-0.42, 0.0, 0.42)):
             cr.set_source_rgba(1, 1, 1, 0.92 - i * 0.25)
@@ -236,6 +254,7 @@ def _icon(cr, kind, cx, cy, s):
 
 
 TINTS = {"movies": (0.36, 0.52, 0.86), "series": (0.62, 0.42, 0.84), "anime": (0.92, 0.42, 0.56),
+         "games": (0.28, 0.72, 0.56),
          "youtube": (0.82, 0.30, 0.32), "discord": (0.36, 0.40, 0.90), "twitch": (0.57, 0.27, 1.0), "search": (0.28, 0.66, 0.62),
          "settings": (0.50, 0.56, 0.66), "apps": (0.40, 0.62, 0.80)}
 

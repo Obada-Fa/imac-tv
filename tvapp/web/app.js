@@ -288,12 +288,20 @@
   }
 
   // An unpaired phone asks the TV to put its code on screen (the TV rate-limits this too).
-  let pairAsked = 0;
-  function askTvForCode(force) {
-    if (!force && Date.now() - pairAsked < 20000) return;
-    if (/[?&](pair|code)=\d{6}/.test(window.location.search)) return;   // the QR's code pairs by itself
+  // A code in the address (the TV's QR) pairs by itself, so the automatic ask waits for it to fail;
+  // a tap on "Show the code on the TV again" always asks, and says what happened.
+  let pairAsked = 0, urlCode = /[?&](pair|code)=\d{6}/.test(window.location.search);
+  async function askTvForCode(force) {
+    if (!force && (urlCode || Date.now() - pairAsked < 20000)) return;
     pairAsked = Date.now();
-    api('/api/pair-request', {}).catch(() => {});
+    if (force) $('pair-note').textContent = 'Asking the TV…';
+    let shown = false;
+    try { shown = (await api('/api/pair-request', {})).shown; } catch (err) {
+      if (force) $('pair-note').textContent = "Couldn't reach the TV.";
+      return;
+    }
+    if (force) $('pair-note').textContent = shown ? 'The code is on the TV now.'
+      : 'The TV showed it a moment ago. Look at the TV, or tap again in a few seconds.';
   }
 
   function showPair() {
@@ -382,7 +390,12 @@
     // Discord: a big touchpad by default, and the phone mic's mute within thumb reach.
     const discord = Boolean(s.discord) || s.app === 'discord', phoneAudio = s.phone_audio || {};
     const bigpad = discord || desktop;   // desktop apps want the pointer first, like Discord
-    $('hive').classList.toggle('discord', bigpad);
+    const inGame = Boolean(s.game && s.game.active && s.app === 'home');
+    $('hive').classList.toggle('discord', bigpad && !inGame);
+    $('hive').classList.toggle('game-on', inGame);
+    $('remote').classList.toggle('game-on', inGame);
+    $('swipepad').hidden = !inGame;
+    $('game-back').hidden = !inGame;
     renderWeb(s);
     const micMute = $('mic-mute');
     micMute.hidden = !discord;
@@ -391,9 +404,18 @@
     micMute.setAttribute('aria-pressed', String(Boolean(phoneAudio.mic_muted)));
     micMute.textContent = !phoneAudio.mic ? 'Phone mic not connected' :
       phoneAudio.mic_muted ? 'Phone mic muted · Tap to unmute' : 'Phone mic on · Tap to mute';
-    const preferred = bigpad ? 'pointer' : 'dpad';
-    const remembered = sessionStorage.getItem('mode-' + (discord ? 'discord' : s.app));
-    if (mode !== (remembered || preferred) && !sheetName && !keyboard.session) setMode(remembered || preferred);
+    if (inGame) {
+      $('dpad').hidden = true;
+      $('pad').hidden = true;
+    } else {
+      const preferred = bigpad ? 'pointer' : 'dpad';
+      const remembered = sessionStorage.getItem('mode-' + (discord ? 'discord' : s.app));
+      if (mode !== (remembered || preferred) && !sheetName && !keyboard.session) setMode(remembered || preferred);
+      else {
+        $('dpad').hidden = mode === 'pointer';
+        $('pad').hidden = mode !== 'pointer';
+      }
+    }
     if (sheetName === 'more') renderMoreDynamic();
     if (sheetName === 'sharing') renderSharing();
     if (tab === 'settings' && setState) {
@@ -879,6 +901,7 @@
       message('');
       
       if (['update_check', 'update_install', 'select', 'home', 'back', 'open_search', 'seek', 'subtitle', 'audio', 'play', 'set_paused', 'youtube_media', 'youtube_mode', 'play_twitch', 'app_open', 'skip_segment', 'upnext', 'still_watching', 'playback_suggestion', 'restart_app', 'recover', 'timer', 'poweroff', 'brightness', 'screen', 'fullscreen'].includes(action)) refresh();
+      else if (action === 'ok' && state && state.app === 'home') setTimeout(refresh, 250);
       return result;
     } catch (err) {
       message(err.message);
@@ -1526,6 +1549,50 @@
   pad.addEventListener('pointercancel', e => endTouch(e, true));
   pad.addEventListener('wheel', e => {e.preventDefault(); quiet(e.deltaY > 0 ? 'scrolldown' : 'scrollup', {});}, {passive: false});
 
+  // ---- Snake swipe pad: instant directional swipes on both mobile app WebView and web remote ----
+  const swipepad = $('swipepad');
+  const SWIPE_THRESHOLD = 24;
+  let swipeState = null, flashTimers = {};
+  function flashDir(dir) {
+    const elDir = swipepad.querySelector('.sp-' + dir);
+    if (!elDir) return;
+    elDir.classList.add('lit');
+    clearTimeout(flashTimers[dir]);
+    flashTimers[dir] = setTimeout(() => elDir.classList.remove('lit'), 180);
+  }
+  swipepad.addEventListener('contextmenu', e => e.preventDefault());
+  swipepad.addEventListener('pointerdown', e => {
+    if (!online || swipeState) return;
+    e.preventDefault();
+    try { swipepad.setPointerCapture(e.pointerId); } catch (x) {}
+    swipeState = {id: e.pointerId, x: e.clientX, y: e.clientY, swiped: false, moved: false};
+  });
+  swipepad.addEventListener('pointermove', e => {
+    if (!swipeState || e.pointerId !== swipeState.id) return;
+    e.preventDefault();
+    const dx = e.clientX - swipeState.x, dy = e.clientY - swipeState.y;
+    if (Math.hypot(dx, dy) > 10) swipeState.moved = true;
+    if (Math.abs(dx) < SWIPE_THRESHOLD && Math.abs(dy) < SWIPE_THRESHOLD) return;
+    const dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    swipeState.x = e.clientX;
+    swipeState.y = e.clientY;
+    swipeState.swiped = true;
+    haptic('press');
+    flashDir(dir);
+    fire(dir, {});
+  });
+  function endSwipe(e, cancelled) {
+    if (!swipeState || e.pointerId !== swipeState.id) return;
+    const wasTap = !cancelled && !swipeState.swiped && !swipeState.moved;
+    swipeState = null;
+    if (wasTap) {
+      haptic('press');
+      fire('ok', {});
+    }
+  }
+  swipepad.addEventListener('pointerup', e => endSwipe(e, false));
+  swipepad.addEventListener('pointercancel', e => endSwipe(e, true));
+
   $('pair-form').onsubmit = async e => {
     e.preventDefault();
     try {
@@ -1545,11 +1612,21 @@
         $('code').value = code;
         await api('/api/pair', {code});
         $('pair-error').textContent = '';
+        urlCode = false;
         window.history.replaceState({}, '', window.location.pathname);
         refresh();
       }
     } catch (err) {
       $('pair-error').textContent = err.message;
+      if (urlCode) {   // a stale code (an old QR, or the address from browser history): drop it, ask for the current one
+        urlCode = false;
+        $('code').value = '';
+        const params = new URLSearchParams(window.location.search);
+        params.delete('pair'); params.delete('code');
+        const rest = params.toString();
+        window.history.replaceState({}, '', window.location.pathname + (rest ? '?' + rest : ''));
+        askTvForCode(false);
+      }
     }
   }
 
@@ -2691,6 +2768,8 @@
       ico.append(img);
     } else if (a.id === 'calculator') {
       ico.innerHTML = '<svg class="builtin-app-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8 7h8M8 11h2M14 11h2M8 15h2M14 15h2M8 18h2M14 18h2"/></svg>';
+    } else if (a.id === 'games') {
+      ico.innerHTML = '<svg class="builtin-app-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="5"/><path d="M7.5 12h3M9 10.5v3"/><circle cx="15" cy="13" r=".9"/><circle cx="17" cy="11" r=".9"/></svg>';
     } else {
       ico.classList.add('blank'); ico.textContent = (a.name || '?').trim().charAt(0).toUpperCase();
     }

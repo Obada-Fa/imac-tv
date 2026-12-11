@@ -121,6 +121,23 @@ input[type=range]::-moz-range-thumb{width:18px;height:16px;border:0;border-radiu
 .pad .pad-face{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .pad .pad-face polygon{fill:rgba(22,29,45,.72);stroke:var(--hair);stroke-width:1;vector-effect:non-scaling-stroke}
 .pad span{font-size:15px;font-weight:300;position:relative}.pad small{font-size:11px;line-height:1.4;color:var(--ink3);position:relative}
+.swipepad{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:var(--ink2);border-radius:24px;background:rgba(22,29,45,.72);border:1px solid var(--hair);touch-action:none;-webkit-user-select:none;user-select:none;overflow:hidden}
+.swipepad .sp-copy{display:flex;flex-direction:column;gap:6px;padding:0 16%;pointer-events:none}
+.swipepad .sp-copy span{font-size:16px;font-weight:300;color:var(--ink)}
+.swipepad .sp-copy small{font-size:11px;line-height:1.4;color:var(--ink3)}
+.swipepad .sp-dir{position:absolute;font-size:13px;color:rgba(168,215,235,.32);pointer-events:none;transition:color .12s ease,transform .12s ease}
+.swipepad .sp-up{top:16px;left:50%;transform:translateX(-50%)}
+.swipepad .sp-down{bottom:16px;left:50%;transform:translateX(-50%)}
+.swipepad .sp-left{left:18px;top:50%;transform:translateY(-50%)}
+.swipepad .sp-right{right:18px;top:50%;transform:translateY(-50%)}
+.swipepad .sp-dir.lit{color:#7af0be}
+.swipepad .sp-up.lit{transform:translateX(-50%) scale(1.35)}
+.swipepad .sp-down.lit{transform:translateX(-50%) scale(1.35)}
+.swipepad .sp-left.lit{transform:translateY(-50%) scale(1.35)}
+.swipepad .sp-right.lit{transform:translateY(-50%) scale(1.35)}
+.hive.game-on{width:100%;height:100%;aspect-ratio:auto}
+.hive.game-on .sat{display:none}
+.shell.game-on #mode,.shell.game-on #type-open{display:none}
 .searchbox{display:flex;gap:10px;align-items:center}
 .searchbox input,.findbox input{flex:1;min-width:0;min-height:50px;font-size:17px;padding:0 16px;border-radius:14px;border:1px solid var(--hair);background:rgba(6,10,18,.45);color:#fff}
 .searchbox input::placeholder,.findbox input::placeholder{color:var(--ink3)}
@@ -215,6 +232,7 @@ footer .quiet::before{content:"";width:9px;height:calc(9px / var(--hx-ar));backg
 .pair input{width:100%;min-width:0;padding:10px;border:1px solid var(--hair);border-radius:14px;background:rgba(6,10,18,.45);color:#fff;font-size:24px;letter-spacing:.4em;text-align:center;font-weight:300}
 .pair button{padding:0 20px}.pair #pair-error{color:#ffb7ad;min-height:20px;font-size:13px}
 .pair .pair-show{align-self:center;padding:8px 12px;background:none;border:0;box-shadow:none;color:var(--accent);font-size:14px}
+.pair .pair-note{align-self:center;margin:0;min-height:18px;font-size:13px;color:var(--ink3);text-align:center}
 
 /* ---- Sheets: the second (and only other) frosted layer ---- */
 .sheet{position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:center;padding:18px 0 0;background:rgba(4,7,13,.55);z-index:10}

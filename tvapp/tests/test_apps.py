@@ -186,7 +186,7 @@ class AppsTests(unittest.TestCase):
         self.assertEqual(json.loads((self.data / "home.json").read_text())["favorites"], ["desktop:gone", "movies", "desktop:x"])
 
     def test_anime_is_pinned_once_after_series(self):
-        (self.data / "home.json").write_text(json.dumps({"favorites": ["movies", "series", "youtube"]}))
+        (self.data / "home.json").write_text(json.dumps({"favorites": ["movies", "series", "youtube"], "games_offered": True}))
         self.assertEqual(self.ids(apps.home_apps()), ["movies", "series", "anime", "youtube"])
         apps.set_favorite("anime", False)              # taking it off sticks
         self.assertEqual(self.ids(apps.home_apps()), ["movies", "series", "youtube"])

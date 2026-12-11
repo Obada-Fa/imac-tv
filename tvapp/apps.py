@@ -23,7 +23,7 @@ import browser
 
 MAX_FAVORITES = 8
 SCAN_SECONDS = 60
-DEFAULT_FAVORITES = ["movies", "series", "anime", "youtube", "twitch"]
+DEFAULT_FAVORITES = ["movies", "series", "anime", "youtube", "twitch", "games"]
 FULL_ERROR = "Home is full: remove a favorite first"
 ICON_SIZE = 256
 
@@ -32,6 +32,7 @@ BUILTINS = [
     ("series", "Series", "screen"),
     ("anime", "Anime", "screen"),
     ("twitch", "Twitch", "screen"),
+    ("games", "Games", "screen"),
     ("youtube", "YouTube", "app"),
     ("discord", "Discord", "app"),
     ("calculator", "Calculator", "screen"),
@@ -246,6 +247,8 @@ def _stored_favorites():
         # set_favorite records "anime_offered", so taking it off sticks.
         if not home.get("anime_offered") and "series" in out and "anime" not in out and len(out) < MAX_FAVORITES:
             out.insert(out.index("series") + 1, "anime")
+        if not home.get("games_offered") and "series" in out and "games" not in out and len(out) < MAX_FAVORITES:
+            out.append("games")
         return out
     return list(DEFAULT_FAVORITES)
 
@@ -420,7 +423,7 @@ def set_favorite(app_id, favorite):
         if app_id not in stored:
             return list_apps()
         new = [f for f in stored if f != app_id]
-    save_keys(data_dir(), {"favorites": new, "apps_rev": apps_rev() + 1, "anime_offered": True})
+    save_keys(data_dir(), {"favorites": new, "apps_rev": apps_rev() + 1, "anime_offered": True, "games_offered": True})
     return list_apps()
 
 

@@ -2038,6 +2038,20 @@ class Controller:
         mode = data.get("mode") if active and isinstance(data.get("mode"), str) else None
         return {"active": active, "mode": mode}
 
+    def game_state(self, app=None):
+        """Home's game.json: {"active", "name"}. Older than 15 s or another app in front means inactive."""
+        if (app if app is not None else self.app) != "home":
+            return {"active": False, "name": None}
+        path = DATA / "game.json"
+        try:
+            fresh = time.time() - path.stat().st_mtime <= 15
+        except OSError:
+            fresh = False
+        data = self._read_json(path, {}) if fresh else {}
+        active = isinstance(data, dict) and data.get("active") is True
+        name = data.get("name") if active and isinstance(data.get("name"), str) else None
+        return {"active": active, "name": name}
+
     def text_focus(self, app, win, web=None):
         if not win or self.phase != "ready":
             return None
@@ -2176,6 +2190,7 @@ class Controller:
                                    (gpu_temp is not None and gpu_temp >= 85),
                 "timer": {"active": bool(deadline), "deadline": deadline},
                 "visualizer": self.visualizer_state(),
+                "game": self.game_state(app),
                 "music_cast": music_cast.now(DATA),
                 "sharing": sharing,
                 "phone_audio": self.phone_audio(),
