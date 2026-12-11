@@ -415,8 +415,13 @@ class XPointer:
             x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
             x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
             x11.XFlush.argtypes = [ctypes.c_void_p]
+            x11.XStringToKeysym.restype = ctypes.c_ulong
+            x11.XStringToKeysym.argtypes = [ctypes.c_char_p]
+            x11.XKeysymToKeycode.restype = ctypes.c_ubyte
+            x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
             xtst.XTestFakeRelativeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
             xtst.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
+            xtst.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
             self.x11, self.xtst = x11, xtst
         return self.x11, self.xtst
 
@@ -468,6 +473,19 @@ class XPointer:
         def work(xtst, dpy):
             xtst.XTestFakeButtonEvent(dpy, button, 1, 0)
             xtst.XTestFakeButtonEvent(dpy, button, 0, 0)
+        return self._run(work)
+
+    def key(self, name):
+        """Inject a key press + release via XTest (zero subprocess forks)."""
+        def work(xtst, dpy):
+            ks = self.x11.XStringToKeysym(name.encode())
+            if not ks:
+                raise OSError("unknown keysym " + name)
+            kc = self.x11.XKeysymToKeycode(dpy, ks)
+            if not kc:
+                raise OSError("no keycode for " + name)
+            xtst.XTestFakeKeyEvent(dpy, kc, 1, 0)
+            xtst.XTestFakeKeyEvent(dpy, kc, 0, 0)
         return self._run(work)
 
 
@@ -2929,8 +2947,17 @@ class Controller:
                       "ok": "Return", "menu": "Menu", "play": "space", "enter": "Return", "delete": "BackSpace",
                       "escape": "Escape"}
             if action in keymap or action in ("BackSpace", "Escape"):
-                self._focus_target()
-                command(["xdotool", "key", "--clearmodifiers", keymap.get(action, action)])
+                key_name = keymap.get(action, action)
+                if action in ("left", "right", "up", "down", "ok") and self.game_state()["active"]:
+                    now = time.monotonic()
+                    if now - self.last_focus > 2:
+                        self._focus_target()
+                        self.last_focus = now
+                    if hasattr(self, "pointer") and self.pointer.key(key_name):
+                        return {"ok": True}
+                else:
+                    self._focus_target()
+                command(["xdotool", "key", "--clearmodifiers", key_name])
                 return {"ok": True}
             if action == "type":
                 value = params.get("text", "")

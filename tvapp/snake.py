@@ -1,8 +1,11 @@
 """Simple pixel Snake game for the Nexus TV Games screen.
 
 SnakeGame is pure Python (no GTK) so logic and input queuing are directly unit-testable.
-GamesScreen renders the board inside Home's shared glass/constellation theme and rasterizes
-each frame into a client-side ImageSurface before uploading once to X.
+GamesScreen is optimized for CPU-only / no-GPU PCs:
+  - The frosted glass frame, glow, and grid are cached once per size into a static ImageSurface.
+  - Normal gameplay ticks update and invalidate ONLY the 2–3 changed cells via queue_draw_area,
+    never repaints the full board or re-runs paint_frost/draw_glow per frame.
+  - Score labels only call Gtk.Label.set_text when the score actually changes.
 """
 from collections import deque
 import json
@@ -74,6 +77,7 @@ class SnakeGame:
         self.rows = rows
         self.rng = rng or random.Random()
         self.best = max(0, int(best))
+        self.last_dirty = None   # set of (x, y) cells changed on last step, or None for full redraw
         self.reset()
 
     def reset(self):
@@ -86,6 +90,7 @@ class SnakeGame:
         self.state = "ready"   # ready | playing | paused | gameover | won
         self.ended_at = 0.0
         self.food = self._spawn_food()
+        self.last_dirty = None
 
     def _spawn_food(self):
         free = [(x, y) for y in range(self.rows) for x in range(self.cols) if (x, y) not in self.occupied]
@@ -105,12 +110,14 @@ class SnakeGame:
             self.reset()
         if self.state == "paused":
             self.state = "playing"
+            self.last_dirty = None
         if self.state == "ready":
             if direction == OPPOSITE[self.direction]:
                 return False
             self.direction = direction
             self.queue.clear()
             self.state = "playing"
+            self.last_dirty = None
             return True
         last = self.queue[-1] if self.queue else self.direction
         if direction == last or direction == OPPOSITE[last]:
@@ -131,29 +138,35 @@ class SnakeGame:
         elif self.state in ("gameover", "won"):
             self.reset()
             self.state = "playing"
+        self.last_dirty = None
         return self.state
 
     def step(self, now=None):
-        """Advance one tick. Returns True when the board changed."""
+        """Advance one tick. Returns True when the board changed; sets self.last_dirty."""
         if self.state != "playing":
             return False
         if self.queue:
             self.direction = self.queue.popleft()
-        hx, hy = self.snake[0]
+        old_head = self.snake[0]
+        hx, hy = old_head
         dx, dy = self.direction
         nx, ny = hx + dx, hy + dy
         if not (0 <= nx < self.cols and 0 <= ny < self.rows):
             self.state = "gameover"
             self.ended_at = time.monotonic() if now is None else now
+            self.last_dirty = None
             return True
         tail = self.snake[-1]
         growing = (nx, ny) == self.food
         if (nx, ny) in self.occupied and (growing or (nx, ny) != tail):
             self.state = "gameover"
             self.ended_at = time.monotonic() if now is None else now
+            self.last_dirty = None
             return True
-        self.snake.appendleft((nx, ny))
-        self.occupied.add((nx, ny))
+        new_head = (nx, ny)
+        dirty = {old_head, new_head}
+        self.snake.appendleft(new_head)
+        self.occupied.add(new_head)
         if growing:
             self.score += 1
             if self.score > self.best:
@@ -162,15 +175,24 @@ class SnakeGame:
             if self.food is None:
                 self.state = "won"
                 self.ended_at = time.monotonic() if now is None else now
+                self.last_dirty = None
+                return True
+            dirty.add(self.food)
         else:
             removed = self.snake.pop()
-            if removed != (nx, ny):
+            if removed != new_head:
                 self.occupied.discard(removed)
+            dirty.add(removed)
+        self.last_dirty = dirty
         return True
 
 
 class _SnakeBoard(Gtk.DrawingArea):
-    """Frosted Nexus glass frame holding a crisp pixel Snake grid (client-side ImageSurface)."""
+    """Frosted Nexus glass frame holding a crisp pixel Snake grid.
+
+    Caches the static glass frame + grid in `self._bg` and maintains `self._buf` so
+    normal ticks repaint and upload ONLY the 2–3 changed cells (near-zero CPU).
+    """
 
     def __init__(self, shell, backdrop, look, game):
         super().__init__()
@@ -178,17 +200,134 @@ class _SnakeBoard(Gtk.DrawingArea):
         self.backdrop = backdrop
         self.look = look
         self.game = game
+        self._bg = None
         self._buf = None
-        self._buf_size = (0, 0)
+        self._geom = None       # (w, h, look_key, bx, by, bw, bh, cell)
+        self._full_dirty = True
         self.set_hexpand(True)
         self.set_vexpand(True)
         self.connect("draw", self.on_draw)
 
-    def _ensure_buf(self, w, h):
-        if self._buf is None or self._buf_size != (w, h):
-            self._buf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
-            self._buf_size = (w, h)
-        return self._buf
+    def _compute_geom(self, w, h):
+        s = glass.scale_of(self.shell)
+        pad = max(10, int(18 * s))
+        cols, rows = self.game.cols, self.game.rows
+        cell = max(8, min((w - pad * 2) // cols, (h - pad * 2) // rows))
+        bw, bh = cell * cols, cell * rows
+        fw, fh = bw + pad * 2, bh + pad * 2
+        fx, fy = (w - fw) // 2, (h - fh) // 2
+        bx, by = fx + pad, fy + pad
+        return (w, h, self.look.key(), bx, by, bw, bh, cell, fx, fy, fw, fh, s)
+
+    def _build_static_bg(self, geom):
+        w, h, _lkey, bx, by, bw, bh, cell, fx, fy, fw, fh, s = geom
+        cols, rows = self.game.cols, self.game.rows
+        bg = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+        bcr = cairo.Context(bg)
+        bcr.set_operator(cairo.OPERATOR_CLEAR)
+        bcr.paint()
+        bcr.set_operator(cairo.OPERATOR_OVER)
+
+        def frame_path(c, grow=0.0):
+            glass.tile_path(c, self.look.tile_shape, fx - grow, fy - grow, fw + grow * 2, fh + grow * 2, s, grow)
+
+        if self.look.effects:
+            draw_glow(bcr, 0.45, lambda c, g: frame_path(c, g))
+        frame_path(bcr)
+        if self.look.transparency:
+            bcr.save()
+            bcr.clip()
+            paint_frost(bcr, bcr.get_matrix(), self, self.backdrop)
+            bcr.set_source_rgba(0.05, 0.08, 0.13, 0.36)
+            bcr.paint()
+            bcr.restore()
+        else:
+            bcr.set_source_rgb(*glass.SOLID)
+            bcr.fill()
+        frame_path(bcr)
+        bcr.set_line_width(max(1.2, 1.5 * s))
+        bcr.set_source_rgba(0.68, 0.88, 0.96, 0.34)
+        bcr.stroke()
+
+        # Dark pixel playfield interior
+        bcr.set_source_rgba(0.035, 0.055, 0.095, 0.88)
+        bcr.rectangle(bx, by, bw, bh)
+        bcr.fill()
+
+        # Quiet pixel grid lines (drawn once into static cache)
+        bcr.set_source_rgba(1, 1, 1, 0.045)
+        bcr.set_line_width(1.0)
+        for c_i in range(1, cols):
+            x = bx + c_i * cell + 0.5
+            bcr.move_to(x, by)
+            bcr.line_to(x, by + bh)
+        for r_i in range(1, rows):
+            y = by + r_i * cell + 0.5
+            bcr.move_to(bx, y)
+            bcr.line_to(bx + bw, y)
+        bcr.stroke()
+
+        # Board interior hairline border
+        bcr.set_source_rgba(0.68, 0.88, 0.96, 0.22)
+        bcr.set_line_width(1.0)
+        bcr.rectangle(bx + 0.5, by + 0.5, bw - 1, bh - 1)
+        bcr.stroke()
+
+        self._bg = bg
+        self._buf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+        self._geom = geom
+
+    def _paint_cell(self, bcr, cx, cy, bx, by, cell, restore_bg=True):
+        """Repaint a single grid cell onto self._buf."""
+        x0, y0 = bx + cx * cell, by + cy * cell
+        if restore_bg:
+            bcr.save()
+            bcr.set_operator(cairo.OPERATOR_SOURCE)
+            bcr.set_source_surface(self._bg, 0, 0)
+            bcr.rectangle(x0, y0, cell, cell)
+            bcr.fill()
+            bcr.restore()
+
+        inset = max(1, cell // 14)
+        ps = max(2, cell - inset * 2)
+        px, py = x0 + inset, y0 + inset
+
+        if self.game.food == (cx, cy):
+            bcr.set_source_rgba(0.98, 0.42, 0.48, 0.98)
+            bcr.rectangle(px, py, ps, ps)
+            bcr.fill()
+            hi = max(2, ps // 4)
+            bcr.set_source_rgba(1.0, 0.78, 0.80, 0.75)
+            bcr.rectangle(px + inset, py + inset, hi, hi)
+            bcr.fill()
+            return
+
+        if (cx, cy) not in self.game.occupied:
+            return
+
+        is_head = bool(self.game.snake) and self.game.snake[0] == (cx, cy)
+        if is_head:
+            bcr.set_source_rgba(0.46, 0.94, 0.74, 1.0)
+        else:
+            bcr.set_source_rgba(0.26, 0.74, 0.54, 0.96)
+        bcr.rectangle(px, py, ps, ps)
+        bcr.fill()
+
+        if is_head and ps >= 8:
+            eye = max(2, ps // 5)
+            dx, dy = self.game.direction
+            if dx == 1:
+                eyes = ((px + ps - eye * 2, py + eye), (px + ps - eye * 2, py + ps - eye * 2))
+            elif dx == -1:
+                eyes = ((px + eye, py + eye), (px + eye, py + ps - eye * 2))
+            elif dy == -1:
+                eyes = ((px + eye, py + eye), (px + ps - eye * 2, py + eye))
+            else:
+                eyes = ((px + eye, py + ps - eye * 2), (px + ps - eye * 2, py + ps - eye * 2))
+            bcr.set_source_rgba(0.04, 0.08, 0.12, 0.92)
+            for ex, ey in eyes:
+                bcr.rectangle(ex, ey, eye, eye)
+                bcr.fill()
 
     def _paint_overlay_text(self, cr, bx, by, bw, bh, title, subtitle):
         s = glass.scale_of(self.shell)
@@ -213,119 +352,21 @@ class _SnakeBoard(Gtk.DrawingArea):
         cr.move_to(bx + (bw - sw) / 2, y0 + th + gap)
         PangoCairo.show_layout(cr, s_lay)
 
-    def on_draw(self, _w, cr):
-        if cairo is None:
-            return False
-        alloc = self.get_allocation()
-        w, h = alloc.width, alloc.height
-        if w < 16 or h < 16:
-            return False
-        s = glass.scale_of(self.shell)
-        pad = max(10, int(18 * s))
-        # Fit the grid cleanly as crisp whole-pixel squares inside the allocated box
-        cols, rows = self.game.cols, self.game.rows
-        cell = max(8, min((w - pad * 2) // cols, (h - pad * 2) // rows))
-        bw, bh = cell * cols, cell * rows
-        fw, fh = bw + pad * 2, bh + pad * 2
-        fx, fy = (w - fw) // 2, (h - fh) // 2
-        bx, by = fx + pad, fy + pad
-
-        buf = self._ensure_buf(w, h)
-        bcr = cairo.Context(buf)
-        bcr.set_operator(cairo.OPERATOR_CLEAR)
+    def _repaint_full_buf(self):
+        if self._bg is None or self._buf is None or self._geom is None:
+            return
+        _w, _h, _lkey, bx, by, bw, bh, cell = self._geom[:8]
+        bcr = cairo.Context(self._buf)
+        bcr.set_operator(cairo.OPERATOR_SOURCE)
+        bcr.set_source_surface(self._bg, 0, 0)
         bcr.paint()
         bcr.set_operator(cairo.OPERATOR_OVER)
 
-        # Frosted Nexus TV glass card behind the board
-        def frame_path(c, grow=0.0):
-            glass.tile_path(c, self.look.tile_shape, fx - grow, fy - grow, fw + grow * 2, fh + grow * 2, s, grow)
-
-        if self.look.effects:
-            draw_glow(bcr, 0.45, lambda c, g: frame_path(c, g))
-        frame_path(bcr)
-        if self.look.transparency:
-            bcr.save()
-            bcr.clip()
-            paint_frost(bcr, bcr.get_matrix(), self, self.backdrop)
-            bcr.set_source_rgba(0.05, 0.08, 0.13, 0.36)
-            bcr.paint()
-            bcr.restore()
-        else:
-            bcr.set_source_rgb(*glass.SOLID)
-            bcr.fill()
-        frame_path(bcr)
-        bcr.set_line_width(max(1.2, 1.5 * s))
-        bcr.set_source_rgba(0.68, 0.88, 0.96, 0.34)
-        bcr.stroke()
-
-        # Dark pixel playfield interior
-        bcr.set_source_rgba(0.035, 0.055, 0.095, 0.82)
-        bcr.rectangle(bx, by, bw, bh)
-        bcr.fill()
-
-        # Very quiet pixel grid lines
-        bcr.set_source_rgba(1, 1, 1, 0.045)
-        bcr.set_line_width(1.0)
-        for c_i in range(1, cols):
-            x = bx + c_i * cell + 0.5
-            bcr.move_to(x, by)
-            bcr.line_to(x, by + bh)
-        for r_i in range(1, rows):
-            y = by + r_i * cell + 0.5
-            bcr.move_to(bx, y)
-            bcr.line_to(bx + bw, y)
-        bcr.stroke()
-
-        # Crisp pixel gap inside each cell
-        inset = max(1, cell // 14)
-        ps = max(2, cell - inset * 2)
-
-        # Food pixel
         if self.game.food is not None:
-            fx0, fy0 = self.game.food
-            px, py = bx + fx0 * cell + inset, by + fy0 * cell + inset
-            bcr.set_source_rgba(0.98, 0.42, 0.48, 0.98)
-            bcr.rectangle(px, py, ps, ps)
-            bcr.fill()
-            hi = max(2, ps // 4)
-            bcr.set_source_rgba(1.0, 0.78, 0.80, 0.75)
-            bcr.rectangle(px + inset, py + inset, hi, hi)
-            bcr.fill()
+            self._paint_cell(bcr, self.game.food[0], self.game.food[1], bx, by, cell, restore_bg=False)
+        for sx, sy in self.game.snake:
+            self._paint_cell(bcr, sx, sy, bx, by, cell, restore_bg=False)
 
-        # Snake pixels (simple crisp squares, subtle fade toward tail, 2-pixel eyes on head)
-        total = max(1, len(self.game.snake))
-        for idx, (sx, sy) in enumerate(self.game.snake):
-            px, py = bx + sx * cell + inset, by + sy * cell + inset
-            if idx == 0:
-                bcr.set_source_rgba(0.46, 0.94, 0.74, 1.0)
-            else:
-                t = min(1.0, idx / max(1, total - 1))
-                bcr.set_source_rgba(0.24 + 0.10 * (1 - t), 0.68 + 0.14 * (1 - t), 0.50 + 0.12 * (1 - t), 0.96)
-            bcr.rectangle(px, py, ps, ps)
-            bcr.fill()
-            if idx == 0 and ps >= 8:
-                eye = max(2, ps // 5)
-                dx, dy = self.game.direction
-                if dx == 1:
-                    eyes = ((px + ps - eye * 2, py + eye), (px + ps - eye * 2, py + ps - eye * 2))
-                elif dx == -1:
-                    eyes = ((px + eye, py + eye), (px + eye, py + ps - eye * 2))
-                elif dy == -1:
-                    eyes = ((px + eye, py + eye), (px + ps - eye * 2, py + eye))
-                else:
-                    eyes = ((px + eye, py + ps - eye * 2), (px + ps - eye * 2, py + ps - eye * 2))
-                bcr.set_source_rgba(0.04, 0.08, 0.12, 0.92)
-                for ex, ey in eyes:
-                    bcr.rectangle(ex, ey, eye, eye)
-                    bcr.fill()
-
-        # Board interior hairline border
-        bcr.set_source_rgba(0.68, 0.88, 0.96, 0.22)
-        bcr.set_line_width(1.0)
-        bcr.rectangle(bx + 0.5, by + 0.5, bw - 1, bh - 1)
-        bcr.stroke()
-
-        # Overlay prompts for ready / paused / gameover / won
         if self.game.state == "ready":
             self._paint_overlay_text(bcr, bx, by, bw, bh, "Snake", "Swipe on your phone or press an arrow key")
         elif self.game.state == "paused":
@@ -336,9 +377,50 @@ class _SnakeBoard(Gtk.DrawingArea):
         elif self.game.state == "won":
             self._paint_overlay_text(bcr, bx, by, bw, bh, "You Win",
                                      f"Score {self.game.score}  ·  Swipe or tap to play again")
+        self._full_dirty = False
 
-        cr.set_source_surface(buf, 0, 0)
-        cr.paint()
+    def invalidate_all(self):
+        """Force a full board redraw (state change, reset, or theme change)."""
+        self._full_dirty = True
+        self.queue_draw()
+
+    def invalidate_backdrop(self):
+        """Drop the cached frosted frame (e.g. wallpaper changed on re-enter)."""
+        self._bg = None
+        self._geom = None
+        self._full_dirty = True
+        self.queue_draw()
+
+    def update_cells(self, cells):
+        """Incremental update: repaint ONLY the 2–3 changed cells and invalidate only their rects."""
+        if cells is None or self._full_dirty or self._bg is None or self._buf is None or self._geom is None:
+            self.invalidate_all()
+            return
+        _w, _h, _lkey, bx, by, _bw, _bh, cell = self._geom[:8]
+        bcr = cairo.Context(self._buf)
+        for cx, cy in cells:
+            self._paint_cell(bcr, cx, cy, bx, by, cell, restore_bg=True)
+            self.queue_draw_area(bx + cx * cell, by + cy * cell, cell, cell)
+
+    def on_draw(self, _w, cr):
+        if cairo is None:
+            return False
+        alloc = self.get_allocation()
+        w, h = alloc.width, alloc.height
+        if w < 16 or h < 16:
+            return False
+        lkey = self.look.key()
+        if self._geom is None or self._geom[0] != w or self._geom[1] != h or self._geom[2] != lkey or self._bg is None:
+            self._build_static_bg(self._compute_geom(w, h))
+            self._full_dirty = True
+        if self._full_dirty:
+            self._repaint_full_buf()
+
+        # Upload only the clipped dirty rectangle to Xorg
+        x1, y1, x2, y2 = cr.clip_extents()
+        cr.set_source_surface(self._buf, 0, 0)
+        cr.rectangle(x1, y1, max(1.0, x2 - x1), max(1.0, y2 - y1))
+        cr.fill()
         return False
 
 
@@ -351,6 +433,7 @@ class GamesScreen(Screen):
         p = shell.px
         self.game = SnakeGame(best=load_best())
         self.saved_best = self.game.best
+        self._last_score_text = ""
         self.tick_id = 0
         self.beat_id = 0
         self.active = False
@@ -386,7 +469,10 @@ class GamesScreen(Screen):
         self._update_labels()
 
     def _update_labels(self):
-        self.score_label.set_text(f"Score {self.game.score}  ·  Best {self.game.best}")
+        text = f"Score {self.game.score}  ·  Best {self.game.best}"
+        if text != self._last_score_text:
+            self._last_score_text = text
+            self.score_label.set_text(text)
         if self.game.best > self.saved_best:
             self.saved_best = self.game.best
             save_best(self.saved_best)
@@ -407,7 +493,7 @@ class GamesScreen(Screen):
             return False
         if self.game.step():
             self._update_labels()
-            self.board.queue_draw()
+            self.board.update_cells(self.game.last_dirty)
         if self.game.state == "playing":
             self._schedule_tick()
         return False
@@ -426,7 +512,7 @@ class GamesScreen(Screen):
         if self.game.state in ("gameover", "won"):
             self.game.reset()
         self._update_labels()
-        self.board.queue_draw()
+        self.board.invalidate_backdrop()
         if hasattr(self.shell, "write_game_state"):
             self.shell.write_game_state(force=True)
         if not self.beat_id:
@@ -455,14 +541,15 @@ class GamesScreen(Screen):
             changed = self.game.steer(DIRS[key])
             if changed:
                 self._update_labels()
-                self.board.queue_draw()
+                if not was_playing:
+                    self.board.invalidate_all()
                 if not was_playing or not self.tick_id:
                     self._schedule_tick()
             return True
         if key in ("Return", "KP_Enter", "space"):
             self.game.toggle_action()
             self._update_labels()
-            self.board.queue_draw()
+            self.board.invalidate_all()
             if self.game.state == "playing":
                 if not self.tick_id:
                     self._schedule_tick()

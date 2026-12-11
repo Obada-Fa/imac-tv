@@ -56,6 +56,11 @@ class SnakeLogicTests(unittest.TestCase):
         self.assertEqual(len(game.snake), initial_len + 1)
         self.assertLess(game.tick_ms(), initial_ms)
         self.assertNotIn(game.food, game.occupied)
+        self.assertEqual(len(game.last_dirty), 3)
+        # Normal non-eating move also only dirties 3 cells (old tail, old head, new head)
+        game.food = (0, 0)
+        game.step()
+        self.assertEqual(len(game.last_dirty), 3)
 
     def test_wall_collision_ends_game_and_grace_period_guards_restart(self):
         game = snake.SnakeGame(cols=6, rows=6, rng=random.Random(4))
@@ -124,6 +129,32 @@ class GamesIntegrationTests(unittest.TestCase):
             self.assertEqual(ctl.game_state(), {"active": True, "name": "snake"})
             # Inactive when another app is in front
             self.assertEqual(ctl.game_state("youtube"), {"active": False, "name": None})
+
+    def test_server_game_directions_use_fast_xtest_without_xdotool(self):
+        ctl = server.Controller.__new__(server.Controller)
+        ctl.app = "home"
+        ctl.phase = "ready"
+        ctl.last_focus = 0.0
+        ctl.lock = mock.MagicMock()
+        ctl.action_lock = mock.MagicMock()
+        ctl.flow = mock.MagicMock()
+        ctl.health_suggestion = None
+        ctl.sharing = mock.MagicMock()
+        ctl.sharing.state.return_value = {}
+        ctl.pointer = mock.MagicMock()
+        ctl.pointer.key.return_value = True
+        ctl._focus_target = mock.MagicMock()
+        with mock.patch.object(server, "DATA", self.data), \
+             mock.patch.object(server, "playback", return_value={"active": False}), \
+             mock.patch.object(server, "command") as cmd_mock:
+            (self.data / "game.json").write_text(json.dumps({"active": True, "name": "snake"}))
+            self.assertEqual(ctl.action("up", {}), {"ok": True})
+            self.assertEqual(ctl.action("right", {}), {"ok": True})
+            ctl.pointer.key.assert_any_call("Up")
+            ctl.pointer.key.assert_any_call("Right")
+            # Focus is throttled (once within 2s) and xdotool is never spawned
+            self.assertEqual(ctl._focus_target.call_count, 1)
+            cmd_mock.assert_not_called()
 
     def test_games_screen_renders_and_handles_keys(self):
         from gi.repository import Gtk
