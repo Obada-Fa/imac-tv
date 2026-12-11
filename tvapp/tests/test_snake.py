@@ -142,11 +142,14 @@ class GamesIntegrationTests(unittest.TestCase):
         self.assertEqual(screen.game.state, "playing")
         # Back key is not consumed so Home.on_key_press pops the screen
         self.assertFalse(screen.handle_key("Escape"))
-        # Render board into a cairo surface without errors
+        # Render board into a cairo surface with a real blur layer (exercises paint_frost matrix path)
         win = Gtk.OffscreenWindow()
         win.set_default_size(1280, 720)
         win.add(screen)
         win.show_all()
+        blur_surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 36)
+        screen.backdrop.blur_layers = lambda: [(blur_surf, 1.0)]
+        screen.backdrop.blur_k = 1.0
         surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 800, 500)
         cr = cairo.Context(surf)
         screen.board.size_allocate(screen.board.get_allocation())

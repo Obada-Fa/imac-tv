@@ -246,7 +246,7 @@ class _SnakeBoard(Gtk.DrawingArea):
         if self.look.transparency:
             bcr.save()
             bcr.clip()
-            paint_frost(bcr, (0, 0), self, self.backdrop)
+            paint_frost(bcr, bcr.get_matrix(), self, self.backdrop)
             bcr.set_source_rgba(0.05, 0.08, 0.13, 0.36)
             bcr.paint()
             bcr.restore()
