@@ -288,11 +288,11 @@ def check(data_dir, status, search=ssdp_search, page=device_page, etc="/etc", cl
     lines.extend(heard_lines(net, port, clock()))
     if firewall(etc) == "ufw":
         if fw("open") == "open":                         # opens it too, if the installer never could
-            lines.append((True, "Firewall: open for phones (TCP 8765, %d and UDP 1900)" % port))
+            lines.append((True, "Firewall: open for phones (TCP 8765, %d, 8090 and UDP 1900)" % port))
         else:
             lines.append((False, "The firewall is on and blocks phones: \"Nexus TV\" stays out of the cast menu until "
                                  "you run ./install.sh again on this PC and give your password when it asks "
-                                 "(or: sudo ufw allow 1900/udp && sudo ufw allow %d/tcp)." % port))
+                                 "(or: sudo ufw allow 1900/udp && sudo ufw allow %d/tcp && sudo ufw allow 8090/tcp)." % port))
     lines.append((None, "The phone must be on the same Wi-Fi (not a guest network, which hides other devices). "
                         "Still missing? Use Link with TV code in the YouTube app: it works on any network."))
     return lines

@@ -437,6 +437,8 @@ class GamesScreen(Screen):
         self.tick_id = 0
         self.beat_id = 0
         self.active = False
+        self.games_entries = ("snake", "tower-tumble")
+        self.selected_game = "snake"
 
         page = self.glass_page()
         self.backdrop.avoid = self.title_band
@@ -447,7 +449,7 @@ class GamesScreen(Screen):
 
         top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         top.set_margin_bottom(p(14))
-        self.title = text_label("Snake", "set-title")
+        self.title = text_label("Games  ·  Snake", "set-title")
         self.title.set_halign(Gtk.Align.START)
         self.score_label = text_label("", "hero-info")
         self.score_label.set_halign(Gtk.Align.END)
@@ -456,10 +458,15 @@ class GamesScreen(Screen):
         top.pack_end(self.score_label, False, False, 0)
         page.pack_start(top, False, False, 0)
 
+        body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=p(24))
         self.board = _SnakeBoard(shell, self.backdrop, self.look, self.game)
-        page.pack_start(self.board, True, True, 0)
+        body.pack_start(self.board, True, True, 0)
 
-        self.hint = text_label("Swipe on your phone or use arrow keys  ·  Back to exit", "set-note")
+        self.tt_card = self._build_tower_tumble_card(p)
+        body.pack_end(self.tt_card, False, False, 0)
+        page.pack_start(body, True, True, 0)
+
+        self.hint = text_label("Swipe or press arrows for Snake  ·  Right + OK for Tower Tumble  ·  Back to exit", "set-note")
         self.hint.set_halign(Gtk.Align.CENTER)
         self.hint.set_margin_top(p(14))
         page.pack_start(self.hint, False, False, 0)
@@ -467,6 +474,67 @@ class GamesScreen(Screen):
         self.connect("unmap", lambda *_: self.on_leave())
         self.connect("destroy", lambda *_: self.dispose())
         self._update_labels()
+
+    def _build_tower_tumble_card(self, p):
+        btn = Gtk.Button()
+        btn.get_style_context().add_class("ah-sheet")
+        btn.set_size_request(p(320), -1)
+        btn.set_valign(Gtk.Align.CENTER)
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=p(14))
+        inner.set_margin_top(p(28))
+        inner.set_margin_bottom(p(28))
+        inner.set_margin_start(p(24))
+        inner.set_margin_end(p(24))
+
+        ico = Gtk.DrawingArea()
+        ico.set_size_request(p(88), p(88))
+        ico.set_halign(Gtk.Align.CENTER)
+        def draw_ico(w, cr):
+            if cairo is None:
+                return False
+            alloc = w.get_allocation()
+            cx, cy = alloc.width / 2, alloc.height / 2
+            r = min(alloc.width, alloc.height) * 0.44
+            cr.set_source_rgba(0.91, 0.51, 0.10, 0.28)
+            cr.arc(cx, cy, r, 0, 6.2831853)
+            cr.fill()
+            cr.set_source_rgba(0.95, 0.65, 0.28, 0.85)
+            cr.set_line_width(max(1.5, r * 0.05))
+            cr.arc(cx, cy, r, 0, 6.2831853)
+            cr.stroke()
+            glass.glyph(cr, "tower-tumble", cx, cy, r * 0.62)
+            return False
+        ico.connect("draw", draw_ico)
+        inner.pack_start(ico, False, False, 0)
+
+        name_lbl = text_label("Tower Tumble", "ah-dtitle")
+        name_lbl.set_halign(Gtk.Align.CENTER)
+        inner.pack_start(name_lbl, False, False, 0)
+
+        sub_lbl = text_label("Party tower artillery\nPhones are controllers", "set-note")
+        sub_lbl.set_justify(Gtk.Justification.CENTER)
+        sub_lbl.set_halign(Gtk.Align.CENTER)
+        inner.pack_start(sub_lbl, False, False, 0)
+
+        cta = text_label("OK to Play", "hero-info")
+        cta.set_halign(Gtk.Align.CENTER)
+        cta.set_margin_top(p(6))
+        inner.pack_start(cta, False, False, 0)
+
+        btn.add(inner)
+        btn.connect("clicked", lambda *_: self.launch_tower_tumble())
+        return btn
+
+    def launch_tower_tumble(self):
+        if hasattr(self.shell, "open_app_item"):
+            self.shell.open_app_item({"id": "tower-tumble", "name": "Tower Tumble", "kind": "game"})
+
+    def _select_game(self, name):
+        self.selected_game = name
+        if name == "tower-tumble":
+            self.tt_card.grab_focus()
+        else:
+            self.board.grab_focus()
 
     def _update_labels(self):
         text = f"Score {self.game.score}  ·  Best {self.game.best}"
@@ -536,7 +604,18 @@ class GamesScreen(Screen):
         self.on_leave()
 
     def handle_key(self, key):
+        if self.game.state != "playing":
+            if key == "Right" and self.selected_game != "tower-tumble":
+                self._select_game("tower-tumble")
+                return True
+            if key == "Left" and self.selected_game == "tower-tumble":
+                self._select_game("snake")
+                return True
+            if self.selected_game == "tower-tumble" and key in ("Return", "KP_Enter", "space"):
+                self.launch_tower_tumble()
+                return True
         if key in DIRS:
+            self.selected_game = "snake"
             was_playing = self.game.state == "playing"
             changed = self.game.steer(DIRS[key])
             if changed:

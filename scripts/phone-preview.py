@@ -59,6 +59,9 @@ def sample_apps(count):
         {"id": "series", "name": "Series", "kind": "screen", "builtin_kind": "series"},
         {"id": "youtube", "name": "YouTube", "kind": "app", "builtin_kind": "youtube"},
         {"id": "twitch", "name": "Twitch", "kind": "screen", "builtin_kind": "twitch"},
+        {"id": "games", "name": "Games", "kind": "screen", "builtin_kind": "games"},
+        {"id": "tower-tumble", "name": "Tower Tumble", "kind": "game", "builtin_kind": "tower-tumble",
+         "description": "Party artillery game · Phones are controllers"},
         {"id": "desktop:brave-browser", "name": "Web Browser", "kind": "desktop", "builtin_kind": None,
          "description": "Browse the web with Brave"},
         {"id": "desktop:org.rustdesk.RustDesk", "name": "Remote Desktop", "kind": "desktop", "builtin_kind": None,
@@ -88,6 +91,7 @@ class Preview(SimpleHTTPRequestHandler):
     desktop_app = None   # id of a "running" desktop app, for the touchpad view
     youtube = False      # pretend YouTube plays in the background (the Remote tab's YouTube overview)
     music = False        # pretend a song is cast from the phone's YouTube Music app
+    tower_tumble = False # pretend Tower Tumble is running on the TV (Join game card)
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT / "tvapp/web"), **kwargs)
 
@@ -162,6 +166,10 @@ class Preview(SimpleHTTPRequestHandler):
                                      "subtitles": [{"id": 1, "lang": "en", "selected": True}], "audio": []}
                 extra["media"] = {"name": "Detective Conan", "season": 1, "episode": 12, "episode_name": "The Moonlight Sonata Murder",
                                   "next": {"season": 1, "episode": 13, "name": "Next case"}}
+            if self.tower_tumble:
+                extra["app"] = "tower-tumble"
+                extra["game"] = {"active": True, "name": "tower-tumble", "title": "Tower Tumble",
+                                 "port": 8090, "join_url": "http://192.168.1.50:8090/"}
             self.json({**{"apps_rev": self.apps_rev}, "app": "home", "phase": "ready", "gui": True, "playback": {"active": False},
                        "volume": 45, "muted": False, "brightness": {"level": 80, "available": True},
                        "fullscreen": True, "screen_off": False, "timer": {"active": False},
@@ -327,6 +335,7 @@ if __name__ == "__main__":
     ap.add_argument("--music", action="store_true", help="Pretend a song is cast to the TV from YouTube Music")
     ap.add_argument("--youtube", action="store_true", help="Pretend YouTube plays on the TV (the Remote tab's YouTube overview)")
     ap.add_argument("--playing", action="store_true", help="Pretend an episode plays on the TV (the Now playing card)")
+    ap.add_argument("--tower-tumble", action="store_true", help="Pretend Tower Tumble is running on the TV (Join game card)")
     ap.add_argument("--desktop-app", action="store_true", help="Pretend a desktop app is selected on the TV (touchpad view)")
     args = ap.parse_args()
     Preview.apps = sample_apps(args.apps)
@@ -334,6 +343,7 @@ if __name__ == "__main__":
     Preview.youtube = args.youtube
     Preview.music = args.music
     Preview.playing = args.playing
+    Preview.tower_tumble = args.tower_tumble
     if args.desktop_app:
         Preview.desktop_app = next(a["id"] for a in Preview.apps if a["kind"] == "desktop")
     if args.native_bridge:

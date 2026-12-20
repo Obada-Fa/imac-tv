@@ -1,6 +1,19 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
+  function privateGameUrl(raw) {
+    if (typeof raw !== 'string') return '';
+    try {
+      const u = new URL(raw);
+      if (u.protocol !== 'http:') return '';
+      const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(u.hostname);
+      if (!m) return '';
+      const [a, b, c, d] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+      if (a > 255 || b > 255 || c > 255 || d > 255) return '';
+      const priv = a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+      return priv ? u.href : '';
+    } catch (e) { return ''; }
+  }
   const remote = $('remote'), pair = $('pair'), sheet = $('sheet'), browser = $('browser'), tabbar = $('tabbar');
   const keyboard = new TVKeyboard(send);
   let state = null, online = false, mode = 'dpad', sheetName = '', draggingSeek = false;
@@ -390,12 +403,31 @@
     // Discord: a big touchpad by default, and the phone mic's mute within thumb reach.
     const discord = Boolean(s.discord) || s.app === 'discord', phoneAudio = s.phone_audio || {};
     const bigpad = discord || desktop;   // desktop apps want the pointer first, like Discord
-    const inGame = Boolean(s.game && s.game.active && s.app === 'home');
+    const inTowerTumble = Boolean(s.game && s.game.active && s.game.name === 'tower-tumble');
+    const inSnake = Boolean(s.game && s.game.active && s.game.name !== 'tower-tumble' && s.app === 'home');
+    const inGame = inSnake || inTowerTumble;
     $('hive').classList.toggle('discord', bigpad && !inGame);
     $('hive').classList.toggle('game-on', inGame);
     $('remote').classList.toggle('game-on', inGame);
-    $('swipepad').hidden = !inGame;
+    $('swipepad').hidden = !inSnake;
+    $('game-join').hidden = !inTowerTumble;
     $('game-back').hidden = !inGame;
+    if (inTowerTumble) {
+      $('game-join-title').textContent = (s.game && s.game.title) || 'Tower Tumble';
+      const joinUrl = privateGameUrl(s.game && s.game.join_url);
+      const link = $('game-join-link');
+      if (joinUrl) {
+        link.href = joinUrl;
+        link.hidden = false;
+        $('game-join-note').textContent = 'Tap below to use this phone as your controller.';
+        $('game-join-addr').textContent = joinUrl;
+      } else {
+        link.removeAttribute('href');
+        link.hidden = true;
+        $('game-join-note').textContent = 'Connect the TV to Wi-Fi to join from this phone.';
+        $('game-join-addr').textContent = '';
+      }
+    }
     renderWeb(s);
     const micMute = $('mic-mute');
     micMute.hidden = !discord;
@@ -2770,6 +2802,8 @@
       ico.innerHTML = '<svg class="builtin-app-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8 7h8M8 11h2M14 11h2M8 15h2M14 15h2M8 18h2M14 18h2"/></svg>';
     } else if (a.id === 'games') {
       ico.innerHTML = '<svg class="builtin-app-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="5"/><path d="M7.5 12h3M9 10.5v3"/><circle cx="15" cy="13" r=".9"/><circle cx="17" cy="11" r=".9"/></svg>';
+    } else if (a.id === 'tower-tumble') {
+      ico.innerHTML = '<svg class="builtin-app-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V6h2.5v2.5h2V6h3v2.5h2V6H18v14z"/><path d="M10 20v-4a2 2 0 0 1 4 0v4"/></svg>';
     } else {
       ico.classList.add('blank'); ico.textContent = (a.name || '?').trim().charAt(0).toUpperCase();
     }

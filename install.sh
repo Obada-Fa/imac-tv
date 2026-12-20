@@ -242,6 +242,14 @@ fi
 
 # Music casting: "Nexus TV" in the YouTube Music cast menu, sound only (Node.js, yt-dlp, receiver packages)
 bash "$ROOT_DIR/scripts/install-music-cast.sh" || printf "${YELLOW}Music casting setup failed; the TV works without it.${NC}\n"
+# Tower Tumble kit: plain JS with no npm install; only verify Node meets minNode when a kit is present.
+if [ -f "$APP_DIR/games/tower-tumble/kit.json" ]; then
+  if ! python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import tower_tumble; k = tower_tumble.load_kit(); tower_tumble.pick_node(k["min_node_tuple"])' "$APP_DIR" 2>/tmp/imactv-tt-check.err; then
+    printf "${YELLOW}Warning: Tower Tumble kit is present, but its Node.js requirement is not met:${NC}\n"
+    sed 's/^/  /' /tmp/imactv-tt-check.err || true
+  fi
+  rm -f /tmp/imactv-tt-check.err
+fi
 mkdir -p "$HOME/.local/bin" && ln -sf "$ROOT_DIR/scripts/pair-code.sh" "$HOME/.local/bin/nexus-tv-pair"
 ln -sf "$ROOT_DIR/scripts/cast.sh" "$HOME/.local/bin/nexus-tv-cast"
 # 3. Sudo Privileges for TV Power Off / Desktop Session Restart

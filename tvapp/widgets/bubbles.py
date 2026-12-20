@@ -224,6 +224,26 @@ def _icon(cr, kind, cx, cy, s):
         for bx, by in ((0.22, 0.08), (0.38, -0.08)):
             cr.arc(cx + s * bx, cy + s * by, s * 0.065, 0, 2 * math.pi)
             cr.fill()
+    elif kind == "tower-tumble":  # a minimalist keep tower: battlements, doorway arch, flying shot arc
+        w, h = s * 0.92, s * 1.12
+        x0, y0 = cx - w / 2, cy - h / 2 + s * 0.08
+        bw = w / 3
+        cr.move_to(x0, y0 + h)
+        cr.line_to(x0, y0)
+        cr.line_to(x0 + bw * 0.72, y0)
+        cr.line_to(x0 + bw * 0.72, y0 + s * 0.18)
+        cr.line_to(x0 + bw * 1.14, y0 + s * 0.18)
+        cr.line_to(x0 + bw * 1.14, y0)
+        cr.line_to(x0 + bw * 1.86, y0)
+        cr.line_to(x0 + bw * 1.86, y0 + s * 0.18)
+        cr.line_to(x0 + bw * 2.28, y0 + s * 0.18)
+        cr.line_to(x0 + bw * 2.28, y0)
+        cr.line_to(x0 + w, y0)
+        cr.line_to(x0 + w, y0 + h)
+        cr.close_path()
+        cr.stroke()
+        cr.arc(cx, y0 + h, s * 0.17, math.pi, 0)
+        cr.stroke()
     elif kind == "series":
         for i, dy in enumerate((-0.42, 0.0, 0.42)):
             cr.set_source_rgba(1, 1, 1, 0.92 - i * 0.25)
@@ -254,7 +274,7 @@ def _icon(cr, kind, cx, cy, s):
 
 
 TINTS = {"movies": (0.36, 0.52, 0.86), "series": (0.62, 0.42, 0.84), "anime": (0.92, 0.42, 0.56),
-         "games": (0.28, 0.72, 0.56),
+         "games": (0.28, 0.72, 0.56), "tower-tumble": (0.91, 0.51, 0.10),
          "youtube": (0.82, 0.30, 0.32), "discord": (0.36, 0.40, 0.90), "twitch": (0.57, 0.27, 1.0), "search": (0.28, 0.66, 0.62),
          "settings": (0.50, 0.56, 0.66), "apps": (0.40, 0.62, 0.80)}
 

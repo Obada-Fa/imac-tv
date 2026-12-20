@@ -138,6 +138,14 @@ input[type=range]::-moz-range-thumb{width:18px;height:16px;border:0;border-radiu
 .hive.game-on{width:100%;height:100%;aspect-ratio:auto}
 .hive.game-on .sat{display:none}
 .shell.game-on #mode,.shell.game-on #type-open{display:none}
+.game-join{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;border-radius:24px;background:rgba(22,29,45,.82);border:1px solid var(--hair)}
+.game-join[hidden]{display:none}
+.game-join h2{margin:0;font-size:24px;font-weight:600;color:var(--ink)}
+.game-join .meta{margin:0;max-width:260px;font-size:13px;line-height:1.4;color:var(--ink2)}
+.gj-icon{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;background:rgba(232,129,26,.2);border:1px solid rgba(232,129,26,.55)}
+.gj-icon svg{width:30px;height:30px;fill:none;stroke:#ffb45e;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.gj-btn{display:inline-flex;align-items:center;justify-content:center;min-width:190px;margin-top:6px;padding:14px 24px;border-radius:16px;text-decoration:none;font-size:16px;font-weight:600;color:#fff;background:linear-gradient(180deg,rgba(232,129,26,.92),rgba(205,102,14,.88));border:1px solid rgba(255,198,128,.65);box-shadow:0 8px 24px rgba(232,129,26,.25)}
+.gj-addr{font-size:11px;font-family:ui-monospace,monospace;color:var(--ink3);word-break:break-all}
 .searchbox{display:flex;gap:10px;align-items:center}
 .searchbox input,.findbox input{flex:1;min-width:0;min-height:50px;font-size:17px;padding:0 16px;border-radius:14px;border:1px solid var(--hair);background:rgba(6,10,18,.45);color:#fff}
 .searchbox input::placeholder,.findbox input::placeholder{color:var(--ink3)}

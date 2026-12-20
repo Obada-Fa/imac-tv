@@ -23,7 +23,7 @@ import browser
 
 MAX_FAVORITES = 8
 SCAN_SECONDS = 60
-DEFAULT_FAVORITES = ["movies", "series", "anime", "youtube", "twitch", "games"]
+DEFAULT_FAVORITES = ["movies", "series", "anime", "youtube", "twitch", "games", "tower-tumble"]
 FULL_ERROR = "Home is full: remove a favorite first"
 ICON_SIZE = 256
 
@@ -33,6 +33,7 @@ BUILTINS = [
     ("anime", "Anime", "screen"),
     ("twitch", "Twitch", "screen"),
     ("games", "Games", "screen"),
+    ("tower-tumble", "Tower Tumble", "game"),
     ("youtube", "YouTube", "app"),
     ("discord", "Discord", "app"),
     ("calculator", "Calculator", "screen"),
@@ -249,6 +250,8 @@ def _stored_favorites():
             out.insert(out.index("series") + 1, "anime")
         if not home.get("games_offered") and "series" in out and "games" not in out and len(out) < MAX_FAVORITES:
             out.append("games")
+        if not home.get("tower_tumble_offered") and "series" in out and "tower-tumble" not in out and len(out) < MAX_FAVORITES:
+            out.append("tower-tumble")
         return out
     return list(DEFAULT_FAVORITES)
 
@@ -314,6 +317,8 @@ def _decorate(catalog):
             item.update(name=name, description=description, utility=True)
         elif app_id == "calculator":
             item.update(description="Calculate using your remote", utility=True)
+        elif app_id == "tower-tumble":
+            item.update(description="Party artillery game · Phones are controllers")
     return catalog
 
 
@@ -386,7 +391,8 @@ def others_apps():
     """All apps: the utilities first, then the TV's own screens not on Home, then every app installed on the PC."""
     catalog = _decorate(_catalog())
     favs = _favorite_ids(catalog)
-    return [i for i in _ordered(catalog, favs) if i["kind"] == "desktop" or i.get("utility") or not i["favorite"]]
+    return [i for i in _ordered(catalog, favs)
+            if i["kind"] in ("desktop", "game") or i.get("utility") or not i["favorite"]]
 
 
 def lookup(app_id):
@@ -423,7 +429,8 @@ def set_favorite(app_id, favorite):
         if app_id not in stored:
             return list_apps()
         new = [f for f in stored if f != app_id]
-    save_keys(data_dir(), {"favorites": new, "apps_rev": apps_rev() + 1, "anime_offered": True, "games_offered": True})
+    save_keys(data_dir(), {"favorites": new, "apps_rev": apps_rev() + 1, "anime_offered": True, "games_offered": True,
+                           "tower_tumble_offered": True})
     return list_apps()
 
 
