@@ -214,6 +214,9 @@ def find_browser_cmd(url, data_dir, which=shutil.which):
         "--no-default-browser-check",
         "--hide-crash-restore-bubble",
         "--autoplay-policy=no-user-gesture-required",
+        # Own throwaway profile with nothing personal: skip the GNOME login keyring, which is locked
+        # under auto-login and would pop an unlock dialog the phone remote can't type into.
+        "--password-store=basic",
     ]
     for name in ("brave-browser", "brave-browser-stable", "brave", "chromium", "chromium-browser", "google-chrome"):
         found = which(name)

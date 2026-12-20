@@ -262,6 +262,14 @@ class HomeAndGamesIntegrationTests(unittest.TestCase):
         self.assertTrue(any(s == "notice" and "Update" in kw.get("text", "") for s, kw in notices))
 
 
+class BrowserCommandTests(unittest.TestCase):
+    def test_kiosk_command_avoids_login_keyring(self):
+        cmd = tower_tumble.find_browser_cmd("http://127.0.0.1:1/", "/tmp/x", which=lambda n: "/usr/bin/" + n)
+        self.assertIn("--password-store=basic", cmd)
+        self.assertIn("--kiosk", cmd)
+        self.assertTrue(any(a.startswith("--user-data-dir=") for a in cmd))
+
+
 class FirewallHelperTests(unittest.TestCase):
     def test_firewall_helper_and_check_include_8090(self):
         root = Path(__file__).resolve().parents[1]
