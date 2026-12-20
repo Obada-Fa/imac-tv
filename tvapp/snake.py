@@ -463,6 +463,12 @@ class GamesScreen(Screen):
         body.pack_start(self.board, True, True, 0)
 
         self.tt_card = self._build_tower_tumble_card(p)
+        sel_css = Gtk.CssProvider()
+        sel_css.load_from_data((
+            "button.game-selected, button.game-selected:focus { border: %dpx solid #f2a647;"
+            " background-color: #5a3410; background-image: linear-gradient(160deg, #96581a, #34200c);"
+            " box-shadow: 0 0 %dpx %dpx rgba(242,166,71,0.6); }" % (p(6), p(30), p(6))).encode())
+        self.tt_card.get_style_context().add_provider(sel_css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
         body.pack_end(self.tt_card, False, False, 0)
         page.pack_start(body, True, True, 0)
 
@@ -531,6 +537,12 @@ class GamesScreen(Screen):
 
     def _select_game(self, name):
         self.selected_game = name
+        self.title.set_text("Games  ·  " + ("Tower Tumble" if name == "tower-tumble" else "Snake"))
+        ctx = self.tt_card.get_style_context()
+        if name == "tower-tumble":
+            ctx.add_class("game-selected")
+        else:
+            ctx.remove_class("game-selected")
         if name == "tower-tumble":
             self.tt_card.grab_focus()
         else:
@@ -605,14 +617,19 @@ class GamesScreen(Screen):
 
     def handle_key(self, key):
         if self.game.state != "playing":
-            if key == "Right" and self.selected_game != "tower-tumble":
+            if self.selected_game == "tower-tumble":
+                # Tower Tumble is selected: only Left (back to Snake) and OK do anything.
+                # Snake must never start from here.
+                if key == "Left":
+                    self._select_game("snake")
+                    return True
+                if key in ("Return", "KP_Enter", "space"):
+                    self.launch_tower_tumble()
+                    return True
+                if key in DIRS:
+                    return True
+            elif key == "Right":
                 self._select_game("tower-tumble")
-                return True
-            if key == "Left" and self.selected_game == "tower-tumble":
-                self._select_game("snake")
-                return True
-            if self.selected_game == "tower-tumble" and key in ("Return", "KP_Enter", "space"):
-                self.launch_tower_tumble()
                 return True
         if key in DIRS:
             self.selected_game = "snake"
