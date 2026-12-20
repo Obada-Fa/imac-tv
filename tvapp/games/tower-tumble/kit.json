@@ -1,0 +1,13 @@
+{
+  "id": "tower-tumble",
+  "name": "Tower Tumble",
+  "version": "0.1.0+9a885d2",
+  "minNode": "22.12.0",
+  "start": [
+    "server.js"
+  ],
+  "port": 8090,
+  "health": "/health",
+  "host": "/host",
+  "join": "/"
+}

@@ -1,0 +1,386 @@
+{
+ "version": 1,
+ "name": "level-1",
+ "status": "starting values, UNTESTED (no physics run yet)",
+ "grid": {
+  "cell_px": 64,
+  "reference_resolution": [
+   1920,
+   1080
+  ],
+  "floor_clear_cells": 2,
+  "slab_cells": 1,
+  "soldier_cells": {
+   "w": 0.5,
+   "h": 1.4
+  },
+  "slot_cells": 1
+ },
+ "arena": {
+  "width_cells": 30,
+  "gap_cells": 8,
+  "ground": {
+   "y": 0,
+   "visible_depth": 1.875,
+   "apron_cells": 6,
+   "indestructible": true
+  },
+  "camera": {
+   "x": 0,
+   "y": -1.875,
+   "w": 30,
+   "h": 16.875
+  },
+  "towers": {
+   "p1": {
+    "origin_x": 1,
+    "mirror": false
+   },
+   "p2": {
+    "origin_x": 19,
+    "mirror": true
+   }
+  },
+  "mirror_rule": "world_left = origin_x + (tower.width - x - w) when mirror is true; y is unchanged",
+  "bounds": {
+   "kill_x_min": -6,
+   "kill_x_max": 36,
+   "kill_y_below": -4,
+   "cull_projectile_y_above": 40
+  }
+ },
+ "tower": {
+  "width": 10,
+  "height": 9,
+  "floors": 3,
+  "blocks": [
+   {
+    "id": "f1_back",
+    "x": 0,
+    "y": 0,
+    "w": 1,
+    "h": 2,
+    "material": "stone",
+    "kind": "wall"
+   },
+   {
+    "id": "f1_core",
+    "x": 4,
+    "y": 0,
+    "w": 2,
+    "h": 2,
+    "material": "wood",
+    "kind": "pillar"
+   },
+   {
+    "id": "f1_sill",
+    "x": 9,
+    "y": 0,
+    "w": 1,
+    "h": 1,
+    "material": "stone",
+    "kind": "wall"
+   },
+   {
+    "id": "f1_port",
+    "x": 9,
+    "y": 1,
+    "w": 1,
+    "h": 1,
+    "material": "glass",
+    "kind": "window"
+   },
+   {
+    "id": "s1_a",
+    "x": 0,
+    "y": 2,
+    "w": 5,
+    "h": 1,
+    "material": "wood",
+    "kind": "floor"
+   },
+   {
+    "id": "s1_b",
+    "x": 5,
+    "y": 2,
+    "w": 5,
+    "h": 1,
+    "material": "wood",
+    "kind": "floor"
+   },
+   {
+    "id": "f2_back",
+    "x": 0,
+    "y": 3,
+    "w": 1,
+    "h": 2,
+    "material": "wood",
+    "kind": "wall"
+   },
+   {
+    "id": "f2_core_lo",
+    "x": 4,
+    "y": 3,
+    "w": 2,
+    "h": 1,
+    "material": "stone",
+    "kind": "pillar"
+   },
+   {
+    "id": "f2_core_up",
+    "x": 4,
+    "y": 4,
+    "w": 2,
+    "h": 1,
+    "material": "wood",
+    "kind": "pillar"
+   },
+   {
+    "id": "f2_shop",
+    "x": 9,
+    "y": 3,
+    "w": 1,
+    "h": 2,
+    "material": "glass",
+    "kind": "window"
+   },
+   {
+    "id": "s2_a",
+    "x": 0,
+    "y": 5,
+    "w": 5,
+    "h": 1,
+    "material": "wood",
+    "kind": "floor"
+   },
+   {
+    "id": "s2_b",
+    "x": 5,
+    "y": 5,
+    "w": 5,
+    "h": 1,
+    "material": "wood",
+    "kind": "floor"
+   },
+   {
+    "id": "f3_back",
+    "x": 0,
+    "y": 6,
+    "w": 1,
+    "h": 2,
+    "material": "wood",
+    "kind": "wall"
+   },
+   {
+    "id": "f3_core",
+    "x": 4,
+    "y": 6,
+    "w": 2,
+    "h": 2,
+    "material": "wood",
+    "kind": "pillar"
+   },
+   {
+    "id": "f3_sill",
+    "x": 9,
+    "y": 6,
+    "w": 1,
+    "h": 1,
+    "material": "wood",
+    "kind": "wall"
+   },
+   {
+    "id": "f3_rail",
+    "x": 9,
+    "y": 7,
+    "w": 1,
+    "h": 1,
+    "material": "glass",
+    "kind": "window"
+   },
+   {
+    "id": "roof_a",
+    "x": 0,
+    "y": 8,
+    "w": 5,
+    "h": 1,
+    "material": "steel",
+    "kind": "roof"
+   },
+   {
+    "id": "roof_b",
+    "x": 5,
+    "y": 8,
+    "w": 5,
+    "h": 1,
+    "material": "wood",
+    "kind": "roof"
+   }
+  ],
+  "slots": [
+   {
+    "id": 1,
+    "x": 2,
+    "y": 0,
+    "floor": 1,
+    "label": "back cellar",
+    "exposure": {
+     "rifle": "O",
+     "grenade": "O",
+     "rocket": "O",
+     "mortar": "-"
+    }
+   },
+   {
+    "id": 2,
+    "x": 7,
+    "y": 0,
+    "floor": 1,
+    "label": "front cellar",
+    "exposure": {
+     "rifle": "D",
+     "grenade": "D",
+     "rocket": "D",
+     "mortar": "C"
+    }
+   },
+   {
+    "id": 3,
+    "x": 1,
+    "y": 3,
+    "floor": 2,
+    "label": "deep corner",
+    "exposure": {
+     "rifle": "O",
+     "grenade": "O",
+     "rocket": "O",
+     "mortar": "-"
+    }
+   },
+   {
+    "id": 4,
+    "x": 8,
+    "y": 3,
+    "floor": 2,
+    "label": "shop window",
+    "exposure": {
+     "rifle": "D",
+     "grenade": "D",
+     "rocket": "D",
+     "mortar": "O"
+    }
+   },
+   {
+    "id": 5,
+    "x": 2,
+    "y": 6,
+    "floor": 3,
+    "label": "steel-lid attic",
+    "exposure": {
+     "rifle": "O",
+     "grenade": "O",
+     "rocket": "O",
+     "mortar": "-"
+    }
+   },
+   {
+    "id": 6,
+    "x": 7,
+    "y": 6,
+    "floor": 3,
+    "label": "open attic",
+    "exposure": {
+     "rifle": "D",
+     "grenade": "D",
+     "rocket": "D",
+     "mortar": "D"
+    }
+   }
+  ],
+  "placement_rules": {
+   "soldiers_per_side": 4,
+   "max_per_slot": 1,
+   "max_per_floor": 2
+  }
+ },
+ "materials": {
+  "wood": {
+   "hp_per_cell": 60,
+   "density": 0.6,
+   "friction": 0.6,
+   "restitution": 0.15,
+   "cost_per_cell": 1.0,
+   "damage_mult": {
+    "rifle": 1.0,
+    "grenade": 1.5,
+    "rocket": 1.5,
+    "mortar": 1.5
+   },
+   "break": "2-4 chunks"
+  },
+  "stone": {
+   "hp_per_cell": 150,
+   "density": 2.0,
+   "friction": 0.7,
+   "restitution": 0.05,
+   "cost_per_cell": 2.0,
+   "damage_mult": {
+    "rifle": 0.2,
+    "grenade": 0.5,
+    "rocket": 1.0,
+    "mortar": 1.2
+   },
+   "break": "large chunks"
+  },
+  "glass": {
+   "hp_per_cell": 5,
+   "density": 1.0,
+   "friction": 0.3,
+   "restitution": 0.1,
+   "cost_per_cell": 1.5,
+   "damage_mult": {
+    "rifle": 1.0,
+    "grenade": 1.0,
+    "rocket": 1.0,
+    "mortar": 1.0
+   },
+   "break": "shatters on any hit, never load-bearing"
+  },
+  "steel": {
+   "hp_per_cell": 250,
+   "density": 3.5,
+   "friction": 0.4,
+   "restitution": 0.2,
+   "cost_per_cell": 4.0,
+   "damage_mult": {
+    "rifle": 0.0,
+    "grenade": 0.1,
+    "rocket": 0.5,
+    "mortar": 0.8
+   },
+   "break": "bends, 2 chunks"
+  }
+ },
+ "weapons_structure": {
+  "_note": "structure damage is a proposal; soldier damage stays in GDD section 5. block_damage = structure_damage * damage_mult[material]; splash falls off linearly to 40% at the radius edge",
+  "rifle": {
+   "structure_damage": 12,
+   "splash_radius_cells": 0
+  },
+  "grenade": {
+   "structure_damage": 60,
+   "splash_radius_cells": 2.5
+  },
+  "rocket": {
+   "structure_damage": 180,
+   "splash_radius_cells": 3.0
+  },
+  "mortar": {
+   "structure_damage": 240,
+   "splash_radius_cells": 3.0
+  }
+ },
+ "budget": {
+  "cost_points_limit": 80
+ }
+}
