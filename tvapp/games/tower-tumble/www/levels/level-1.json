@@ -1,7 +1,7 @@
 {
  "version": 1,
  "name": "level-1",
- "status": "starting values, UNTESTED (no physics run yet)",
+ "status": "tuned 2026-12-21 (step 5): 1-wide pillars, wood back wall, weaker materials; bot match median ~12 turns",
  "grid": {
   "cell_px": 64,
   "reference_resolution": [
@@ -60,14 +60,14 @@
     "y": 0,
     "w": 1,
     "h": 2,
-    "material": "stone",
+    "material": "wood",
     "kind": "wall"
    },
    {
     "id": "f1_core",
-    "x": 4,
+    "x": 4.5,
     "y": 0,
-    "w": 2,
+    "w": 1,
     "h": 2,
     "material": "wood",
     "kind": "pillar"
@@ -119,18 +119,18 @@
    },
    {
     "id": "f2_core_lo",
-    "x": 4,
+    "x": 4.5,
     "y": 3,
-    "w": 2,
+    "w": 1,
     "h": 1,
     "material": "stone",
     "kind": "pillar"
    },
    {
     "id": "f2_core_up",
-    "x": 4,
+    "x": 4.5,
     "y": 4,
-    "w": 2,
+    "w": 1,
     "h": 1,
     "material": "wood",
     "kind": "pillar"
@@ -173,9 +173,9 @@
    },
    {
     "id": "f3_core",
-    "x": 4,
+    "x": 4.5,
     "y": 6,
-    "w": 2,
+    "w": 1,
     "h": 2,
     "material": "wood",
     "kind": "pillar"
@@ -305,13 +305,13 @@
  },
  "materials": {
   "wood": {
-   "hp_per_cell": 60,
+   "hp_per_cell": 20,
    "density": 0.6,
    "friction": 0.6,
    "restitution": 0.15,
-   "cost_per_cell": 1.0,
+   "cost_per_cell": 1,
    "damage_mult": {
-    "rifle": 1.0,
+    "rifle": 1,
     "grenade": 1.5,
     "rocket": 1.5,
     "mortar": 1.5
@@ -319,41 +319,41 @@
    "break": "2-4 chunks"
   },
   "stone": {
-   "hp_per_cell": 150,
-   "density": 2.0,
+   "hp_per_cell": 45,
+   "density": 2,
    "friction": 0.7,
    "restitution": 0.05,
-   "cost_per_cell": 2.0,
+   "cost_per_cell": 2,
    "damage_mult": {
     "rifle": 0.2,
     "grenade": 0.5,
-    "rocket": 1.0,
+    "rocket": 1,
     "mortar": 1.2
    },
    "break": "large chunks"
   },
   "glass": {
    "hp_per_cell": 5,
-   "density": 1.0,
+   "density": 1,
    "friction": 0.3,
    "restitution": 0.1,
    "cost_per_cell": 1.5,
    "damage_mult": {
-    "rifle": 1.0,
-    "grenade": 1.0,
-    "rocket": 1.0,
-    "mortar": 1.0
+    "rifle": 1,
+    "grenade": 1,
+    "rocket": 1,
+    "mortar": 1
    },
    "break": "shatters on any hit, never load-bearing"
   },
   "steel": {
-   "hp_per_cell": 250,
+   "hp_per_cell": 60,
    "density": 3.5,
    "friction": 0.4,
-   "restitution": 0.2,
-   "cost_per_cell": 4.0,
+   "restitution": 0.15,
+   "cost_per_cell": 4,
    "damage_mult": {
-    "rifle": 0.0,
+    "rifle": 0,
     "grenade": 0.1,
     "rocket": 0.5,
     "mortar": 0.8
@@ -368,16 +368,16 @@
    "splash_radius_cells": 0
   },
   "grenade": {
-   "structure_damage": 60,
+   "structure_damage": 35,
    "splash_radius_cells": 2.5
   },
   "rocket": {
    "structure_damage": 180,
-   "splash_radius_cells": 3.0
+   "splash_radius_cells": 3
   },
   "mortar": {
    "structure_damage": 240,
-   "splash_radius_cells": 3.0
+   "splash_radius_cells": 3
   }
  },
  "budget": {
