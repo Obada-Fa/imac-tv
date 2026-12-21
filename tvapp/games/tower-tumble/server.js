@@ -56635,7 +56635,14 @@ var TWISTS = [
 	"normal",
 	"moon",
 	"bounce",
-	"sudden"
+	"sudden",
+	"chaos"
+];
+/** Temporary sub-twists activated during a Chaos match (each lasts CHAOS_TWIST_TURNS turns for both sides). */
+var CHAOS_TWISTS = [
+	"moon",
+	"bounce",
+	"double"
 ];
 /** Lowest aim angle for a role (degrees): -90 for the Jumper, ANGLE_MIN for every other weapon. */
 function angleMinFor(role) {
@@ -56685,6 +56692,9 @@ function isArena(x) {
 }
 function isTwist(x) {
 	return typeof x === "string" && TWISTS.includes(x);
+}
+function isChaosTwist(x) {
+	return typeof x === "string" && CHAOS_TWISTS.includes(x);
 }
 function isMenuAction(x) {
 	return typeof x === "string" && MENU_ACTIONS.includes(x);
@@ -56823,6 +56833,37 @@ function parseJumpView(x) {
 		ms: x.ms
 	};
 }
+function parseChaosCrateView(x) {
+	if (!isRecord$1(x)) return null;
+	if (typeof x.x !== "number" || !Number.isFinite(x.x) || x.x < -20 || x.x > 60) return null;
+	if (typeof x.y !== "number" || !Number.isFinite(x.y) || x.y < -20 || x.y > 60) return null;
+	return {
+		x: x.x,
+		y: x.y
+	};
+}
+function parseChaosView(x) {
+	if (!isRecord$1(x)) return null;
+	let twist;
+	if (x.twist === null) twist = null;
+	else if (isChaosTwist(x.twist)) twist = x.twist;
+	else return null;
+	if (typeof x.turnsLeft !== "number" || !Number.isInteger(x.turnsLeft) || x.turnsLeft < 0 || x.turnsLeft > 20) return null;
+	if (twist === null && x.turnsLeft !== 0) return null;
+	if (twist !== null && x.turnsLeft < 1) return null;
+	let crate;
+	if (x.crate === null) crate = null;
+	else {
+		const c = parseChaosCrateView(x.crate);
+		if (!c) return null;
+		crate = c;
+	}
+	return {
+		twist,
+		turnsLeft: x.turnsLeft,
+		crate
+	};
+}
 function parseHostHello(x) {
 	if (!isRecord$1(x)) return null;
 	return {};
@@ -56926,6 +56967,12 @@ function parsePublicState(x) {
 		if (!j) return null;
 		jump = j;
 	}
+	let chaos;
+	if (x.chaos !== void 0) {
+		const c = parseChaosView(x.chaos);
+		if (!c) return null;
+		chaos = c;
+	}
 	return {
 		v: 2,
 		phase: x.phase,
@@ -56939,7 +56986,8 @@ function parsePublicState(x) {
 		winner,
 		...setup ? { setup } : {},
 		...pause ? { pause } : {},
-		...jump ? { jump } : {}
+		...jump ? { jump } : {},
+		...chaos ? { chaos } : {}
 	};
 }
 // server/lan.ts
@@ -57361,7 +57409,7 @@ function viewOf(p) {
 	};
 }
 // server/index.ts
-var VERSION = "0.1.0+83f692c";
+var VERSION = "0.1.0+89f0a32";
 var DEFAULT_PORT = 8090;
 var AIM_MAX_PER_SECOND = 30;
 var CPU_MAX_PER_SECOND = 5;
