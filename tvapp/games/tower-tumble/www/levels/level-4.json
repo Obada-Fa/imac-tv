@@ -1,0 +1,514 @@
+{
+ "version": 1,
+ "name": "level-4",
+ "status": "Sky Bridges: wide-balcony towers flanking a two-tier central sky-bridge topped with precarious stone boulders on wooden stilts",
+ "grid": {
+  "cell_px": 64,
+  "reference_resolution": [
+   1920,
+   1080
+  ],
+  "floor_clear_cells": 2,
+  "slab_cells": 1,
+  "soldier_cells": {
+   "w": 0.5,
+   "h": 1.4
+  },
+  "slot_cells": 1
+ },
+ "arena": {
+  "width_cells": 30,
+  "gap_cells": 8,
+  "ground": {
+   "y": 0,
+   "visible_depth": 1.875,
+   "apron_cells": 6,
+   "indestructible": true
+  },
+  "camera": {
+   "x": 0,
+   "y": -1.875,
+   "w": 30,
+   "h": 16.875
+  },
+  "towers": {
+   "p1": {
+    "origin_x": 1,
+    "mirror": false
+   },
+   "p2": {
+    "origin_x": 19,
+    "mirror": true
+   }
+  },
+  "mirror_rule": "world_left = origin_x + (tower.width - x - w) when mirror is true; y is unchanged",
+  "bounds": {
+   "kill_x_min": -6,
+   "kill_x_max": 36,
+   "kill_y_below": -4,
+   "cull_projectile_y_above": 40
+  }
+ },
+ "tower": {
+  "width": 10,
+  "height": 9,
+  "floors": 3,
+  "blocks": [
+   {
+    "id": "f1_back",
+    "x": 0,
+    "y": 0,
+    "w": 1,
+    "h": 2,
+    "material": "stone",
+    "kind": "wall"
+   },
+   {
+    "id": "f1_mid",
+    "x": 4,
+    "y": 0,
+    "w": 1,
+    "h": 2,
+    "material": "wood",
+    "kind": "pillar"
+   },
+   {
+    "id": "f1_front",
+    "x": 8,
+    "y": 0,
+    "w": 1,
+    "h": 2,
+    "material": "wood",
+    "kind": "pillar"
+   },
+   {
+    "id": "f1_balc_rail",
+    "x": 9,
+    "y": 0,
+    "w": 1,
+    "h": 1,
+    "material": "glass",
+    "kind": "window"
+   },
+   {
+    "id": "s1_a",
+    "x": 0,
+    "y": 2,
+    "w": 4.5,
+    "h": 1,
+    "material": "wood",
+    "kind": "floor"
+   },
+   {
+    "id": "s1_b",
+    "x": 4.5,
+    "y": 2,
+    "w": 5.5,
+    "h": 1,
+    "material": "wood",
+    "kind": "floor"
+   },
+   {
+    "id": "f2_back",
+    "x": 0,
+    "y": 3,
+    "w": 1,
+    "h": 2,
+    "material": "wood",
+    "kind": "wall"
+   },
+   {
+    "id": "f2_mid",
+    "x": 4,
+    "y": 3,
+    "w": 1,
+    "h": 2,
+    "material": "stone",
+    "kind": "pillar"
+   },
+   {
+    "id": "f2_front",
+    "x": 7,
+    "y": 3,
+    "w": 1,
+    "h": 2,
+    "material": "wood",
+    "kind": "pillar"
+   },
+   {
+    "id": "f2_rail",
+    "x": 9.5,
+    "y": 3,
+    "w": 0.5,
+    "h": 1,
+    "material": "glass",
+    "kind": "window"
+   },
+   {
+    "id": "s2_a",
+    "x": 0,
+    "y": 5,
+    "w": 4.5,
+    "h": 1,
+    "material": "wood",
+    "kind": "floor"
+   },
+   {
+    "id": "s2_b",
+    "x": 4.5,
+    "y": 5,
+    "w": 4.5,
+    "h": 1,
+    "material": "wood",
+    "kind": "floor"
+   },
+   {
+    "id": "f3_back",
+    "x": 0,
+    "y": 6,
+    "w": 1,
+    "h": 2,
+    "material": "wood",
+    "kind": "wall"
+   },
+   {
+    "id": "f3_mid",
+    "x": 4,
+    "y": 6,
+    "w": 1,
+    "h": 2,
+    "material": "wood",
+    "kind": "pillar"
+   },
+   {
+    "id": "f3_front",
+    "x": 7,
+    "y": 6,
+    "w": 1,
+    "h": 2,
+    "material": "wood",
+    "kind": "pillar"
+   },
+   {
+    "id": "f3_rail",
+    "x": 8.5,
+    "y": 6,
+    "w": 0.5,
+    "h": 1,
+    "material": "glass",
+    "kind": "window"
+   },
+   {
+    "id": "roof_a",
+    "x": 0,
+    "y": 8,
+    "w": 4.5,
+    "h": 1,
+    "material": "steel",
+    "kind": "roof"
+   },
+   {
+    "id": "roof_b",
+    "x": 4.5,
+    "y": 8,
+    "w": 3.5,
+    "h": 1,
+    "material": "wood",
+    "kind": "roof"
+   }
+  ],
+  "slots": [
+   {
+    "id": 1,
+    "x": 2,
+    "y": 0,
+    "floor": 1,
+    "label": "stone bunker",
+    "exposure": {
+     "rifle": "O",
+     "grenade": "O",
+     "rocket": "O",
+     "mortar": "-"
+    }
+   },
+   {
+    "id": 2,
+    "x": 6,
+    "y": 0,
+    "floor": 1,
+    "label": "under-balcony",
+    "exposure": {
+     "rifle": "D",
+     "grenade": "D",
+     "rocket": "D",
+     "mortar": "C"
+    }
+   },
+   {
+    "id": 3,
+    "x": 2,
+    "y": 3,
+    "floor": 2,
+    "label": "inner terrace",
+    "exposure": {
+     "rifle": "O",
+     "grenade": "O",
+     "rocket": "O",
+     "mortar": "-"
+    }
+   },
+   {
+    "id": 4,
+    "x": 8,
+    "y": 3,
+    "floor": 2,
+    "label": "sky balcony",
+    "exposure": {
+     "rifle": "D",
+     "grenade": "D",
+     "rocket": "D",
+     "mortar": "D"
+    }
+   },
+   {
+    "id": 5,
+    "x": 2,
+    "y": 6,
+    "floor": 3,
+    "label": "bridge watch",
+    "exposure": {
+     "rifle": "O",
+     "grenade": "O",
+     "rocket": "O",
+     "mortar": "-"
+    }
+   },
+   {
+    "id": 6,
+    "x": 5,
+    "y": 6,
+    "floor": 3,
+    "label": "upper veranda",
+    "exposure": {
+     "rifle": "D",
+     "grenade": "D",
+     "rocket": "D",
+     "mortar": "D"
+    }
+   }
+  ],
+  "placement_rules": {
+   "soldiers_per_side": 4,
+   "max_per_slot": 1,
+   "max_per_floor": 2
+  }
+ },
+ "materials": {
+  "wood": {
+   "hp_per_cell": 20,
+   "density": 0.6,
+   "friction": 0.6,
+   "restitution": 0.15,
+   "cost_per_cell": 1,
+   "damage_mult": {
+    "rifle": 1,
+    "grenade": 1.5,
+    "rocket": 1.5,
+    "mortar": 1.5
+   },
+   "break": "2-4 chunks"
+  },
+  "stone": {
+   "hp_per_cell": 45,
+   "density": 2,
+   "friction": 0.7,
+   "restitution": 0.05,
+   "cost_per_cell": 2,
+   "damage_mult": {
+    "rifle": 0.2,
+    "grenade": 0.5,
+    "rocket": 1,
+    "mortar": 1.2
+   },
+   "break": "large chunks"
+  },
+  "glass": {
+   "hp_per_cell": 5,
+   "density": 1,
+   "friction": 0.3,
+   "restitution": 0.1,
+   "cost_per_cell": 1.5,
+   "damage_mult": {
+    "rifle": 1,
+    "grenade": 1,
+    "rocket": 1,
+    "mortar": 1
+   },
+   "break": "shatters on any hit, never load-bearing"
+  },
+  "steel": {
+   "hp_per_cell": 60,
+   "density": 3.5,
+   "friction": 0.4,
+   "restitution": 0.15,
+   "cost_per_cell": 4,
+   "damage_mult": {
+    "rifle": 0,
+    "grenade": 0.1,
+    "rocket": 0.5,
+    "mortar": 0.8
+   },
+   "break": "bends, 2 chunks"
+  }
+ },
+ "weapons_structure": {
+  "_note": "structure damage is a proposal; soldier damage stays in GDD section 5. block_damage = structure_damage * damage_mult[material]; splash falls off linearly to 40% at the radius edge",
+  "rifle": {
+   "structure_damage": 12,
+   "splash_radius_cells": 0
+  },
+  "grenade": {
+   "structure_damage": 35,
+   "splash_radius_cells": 2.5
+  },
+  "rocket": {
+   "structure_damage": 180,
+   "splash_radius_cells": 3
+  },
+  "mortar": {
+   "structure_damage": 240,
+   "splash_radius_cells": 3
+  }
+ },
+ "budget": {
+  "cost_points_limit": 80
+ },
+ "center_blocks": [
+  {
+   "id": "br_lo_l",
+   "x": 12,
+   "y": 0,
+   "w": 0.75,
+   "h": 3,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_lo_r",
+   "x": 17.25,
+   "y": 0,
+   "w": 0.75,
+   "h": 3,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_lo_deck",
+   "x": 12,
+   "y": 3,
+   "w": 6,
+   "h": 0.75,
+   "material": "wood",
+   "kind": "floor"
+  },
+  {
+   "id": "br_up_l",
+   "x": 12.25,
+   "y": 3.75,
+   "w": 0.75,
+   "h": 2.75,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_win_l",
+   "x": 13,
+   "y": 3.75,
+   "w": 0.5,
+   "h": 1.5,
+   "material": "glass",
+   "kind": "window"
+  },
+  {
+   "id": "br_win_r",
+   "x": 16.5,
+   "y": 3.75,
+   "w": 0.5,
+   "h": 1.5,
+   "material": "glass",
+   "kind": "window"
+  },
+  {
+   "id": "br_up_r",
+   "x": 17,
+   "y": 3.75,
+   "w": 0.75,
+   "h": 2.75,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_up_deck",
+   "x": 12,
+   "y": 6.5,
+   "w": 6,
+   "h": 0.75,
+   "material": "stone",
+   "kind": "floor"
+  },
+  {
+   "id": "br_stilt_l",
+   "x": 12.75,
+   "y": 7.25,
+   "w": 0.75,
+   "h": 1.5,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_stilt_c",
+   "x": 14.625,
+   "y": 7.25,
+   "w": 0.75,
+   "h": 1.5,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_stilt_r",
+   "x": 16.5,
+   "y": 7.25,
+   "w": 0.75,
+   "h": 1.5,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_boulder_l",
+   "x": 12.5,
+   "y": 8.75,
+   "w": 1.25,
+   "h": 1.25,
+   "material": "stone",
+   "kind": "block"
+  },
+  {
+   "id": "br_boulder_c",
+   "x": 14.25,
+   "y": 8.75,
+   "w": 1.5,
+   "h": 1.5,
+   "material": "stone",
+   "kind": "block"
+  },
+  {
+   "id": "br_boulder_r",
+   "x": 16.25,
+   "y": 8.75,
+   "w": 1.25,
+   "h": 1.25,
+   "material": "stone",
+   "kind": "block"
+  }
+ ]
+}

@@ -56620,6 +56620,23 @@ var require_dist = /* @__PURE__ */ __commonJSMin(((exports, module, this$1) => {
 var import_express = /* @__PURE__ */ __toESM(require_express(), 1);
 var import_lib = /* @__PURE__ */ __toESM(require_lib$1(), 1);
 var { Server, Namespace, Socket } = (/* @__PURE__ */ __toESM(require_dist(), 1)).default;
+/** Arenas (level-1..6) plus 'random', which the host resolves when each match starts. */
+var ARENAS = [
+	"classic",
+	"pillar",
+	"glass",
+	"bridges",
+	"domino",
+	"tnt",
+	"random"
+];
+/** Party twists (the host's PartyMutator). */
+var TWISTS = [
+	"normal",
+	"moon",
+	"bounce",
+	"sudden"
+];
 var CONTROL_CHARS_RE = /[\u0000-\u001F\u007F-\u009F]/g;
 function isRecord(x) {
 	return typeof x === "object" && x !== null && !Array.isArray(x);
@@ -56632,6 +56649,12 @@ function isRole(x) {
 }
 function isPhase(x) {
 	return x === "lobby" || x === "aiming" || x === "resolving" || x === "results";
+}
+function isArena(x) {
+	return typeof x === "string" && ARENAS.includes(x);
+}
+function isTwist(x) {
+	return typeof x === "string" && TWISTS.includes(x);
 }
 function isCpuLevel(x) {
 	return x === "easy" || x === "normal" || x === "hard";
@@ -56710,6 +56733,17 @@ function parseCpu(x) {
 	if (x.level === null) return { level: null };
 	if (isCpuLevel(x.level)) return { level: x.level };
 	return null;
+}
+/** Valid when it names at least one known arena or twist and nothing unknown. */
+function parseSetup(x) {
+	if (!isRecord(x)) return null;
+	if (x.arena !== void 0 && !isArena(x.arena)) return null;
+	if (x.twist !== void 0 && !isTwist(x.twist)) return null;
+	if (x.arena === void 0 && x.twist === void 0) return null;
+	const out = {};
+	if (x.arena !== void 0) out.arena = x.arena;
+	if (x.twist !== void 0) out.twist = x.twist;
+	return out;
 }
 function parseHostHello(x) {
 	if (!isRecord(x)) return null;
@@ -56794,6 +56828,14 @@ function parsePublicState(x) {
 	}
 	const winner = x.winner;
 	if (winner !== null && winner !== "draw" && !isTeam(winner)) return null;
+	let setup;
+	if (x.setup !== void 0) {
+		if (!isRecord(x.setup) || !isArena(x.setup.arena) || !isTwist(x.setup.twist)) return null;
+		setup = {
+			arena: x.setup.arena,
+			twist: x.setup.twist
+		};
+	}
 	return {
 		v: 1,
 		phase: x.phase,
@@ -56804,7 +56846,8 @@ function parsePublicState(x) {
 			p1,
 			p2
 		},
-		winner
+		winner,
+		...setup ? { setup } : {}
 	};
 }
 // server/lan.ts
@@ -56875,10 +56918,11 @@ function getLanIp() {
 	return pickLanIp(networkInterfaces(), readDefaultRouteIface()) ?? "127.0.0.1";
 }
 // server/index.ts
-var VERSION = "0.1.0+d22f4b6";
+var VERSION = "0.1.0+f6a74bc";
 var DEFAULT_PORT = 8090;
 var AIM_MAX_PER_SECOND = 30;
 var CPU_MAX_PER_SECOND = 5;
+var SETUP_MAX_PER_SECOND = 6;
 var ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function generateRoomCode() {
 	const bytes = randomBytes(4);
@@ -56932,6 +56976,7 @@ function createGameServer(options = {}) {
 	const socketToTeam = /* @__PURE__ */ new Map();
 	const aimTimestamps = /* @__PURE__ */ new Map();
 	const cpuTimestamps = /* @__PURE__ */ new Map();
+	const setupTimestamps = /* @__PURE__ */ new Map();
 	function getPort() {
 		const addr = httpServer.address();
 		if (addr && typeof addr === "object") return addr.port;
@@ -57023,6 +57068,7 @@ function createGameServer(options = {}) {
 						socketToTeam.delete(prevSocketId);
 						aimTimestamps.delete(prevSocketId);
 						cpuTimestamps.delete(prevSocketId);
+						setupTimestamps.delete(prevSocketId);
 						const prevSocket = io.sockets.sockets.get(prevSocketId);
 						if (prevSocket) {
 							prevSocket.leave("phones");
@@ -57121,6 +57167,18 @@ function createGameServer(options = {}) {
 				level: msg.level
 			});
 		});
+		socket.on("setup", (raw) => {
+			const team = socketToTeam.get(socket.id);
+			if (!team) return;
+			if (lastState === null || lastState.phase !== "lobby" && lastState.phase !== "results") return;
+			if (!allowRate(setupTimestamps, socket.id, SETUP_MAX_PER_SECOND, Date.now())) return;
+			const msg = parseSetup(raw);
+			if (!msg) return;
+			hostSocket?.emit("phone:setup", {
+				team,
+				...msg
+			});
+		});
 		socket.on("select", (raw) => {
 			const team = socketToTeam.get(socket.id);
 			if (!team || !isActiveTurn(team)) return;
@@ -57173,6 +57231,7 @@ function createGameServer(options = {}) {
 		socket.on("disconnect", () => {
 			aimTimestamps.delete(socket.id);
 			cpuTimestamps.delete(socket.id);
+			setupTimestamps.delete(socket.id);
 			if (socket === hostSocket) hostSocket = null;
 			const team = socketToTeam.get(socket.id);
 			if (team) {
