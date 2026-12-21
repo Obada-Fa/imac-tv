@@ -56633,6 +56633,9 @@ function isRole(x) {
 function isPhase(x) {
 	return x === "lobby" || x === "aiming" || x === "resolving" || x === "results";
 }
+function isCpuLevel(x) {
+	return x === "easy" || x === "normal" || x === "hard";
+}
 function isCleanNonEmptyString(x, maxLen) {
 	if (typeof x !== "string" || x.length === 0 || x.length > maxLen) return false;
 	if (CONTROL_CHARS_RE.test(x)) {
@@ -56702,6 +56705,12 @@ function parseRematch(x) {
 	if (!isRecord(x)) return null;
 	return {};
 }
+function parseCpu(x) {
+	if (!isRecord(x)) return null;
+	if (x.level === null) return { level: null };
+	if (isCpuLevel(x.level)) return { level: x.level };
+	return null;
+}
 function parseHostHello(x) {
 	if (!isRecord(x)) return null;
 	return {};
@@ -56730,6 +56739,16 @@ function parsePlayerView(x) {
 	const name = cleanName(x.name);
 	if (typeof x.connected !== "boolean") return null;
 	if (typeof x.ready !== "boolean") return null;
+	if (x.cpu !== void 0) {
+		if (!isCpuLevel(x.cpu)) return null;
+		return {
+			team: x.team,
+			name,
+			connected: x.connected,
+			ready: x.ready,
+			cpu: x.cpu
+		};
+	}
 	return {
 		team: x.team,
 		name,
@@ -56856,9 +56875,10 @@ function getLanIp() {
 	return pickLanIp(networkInterfaces(), readDefaultRouteIface()) ?? "127.0.0.1";
 }
 // server/index.ts
-var VERSION = "0.1.0+20ca246";
+var VERSION = "0.1.0+d22f4b6";
 var DEFAULT_PORT = 8090;
 var AIM_MAX_PER_SECOND = 30;
+var CPU_MAX_PER_SECOND = 5;
 var ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function generateRoomCode() {
 	const bytes = randomBytes(4);
@@ -56911,6 +56931,7 @@ function createGameServer(options = {}) {
 	};
 	const socketToTeam = /* @__PURE__ */ new Map();
 	const aimTimestamps = /* @__PURE__ */ new Map();
+	const cpuTimestamps = /* @__PURE__ */ new Map();
 	function getPort() {
 		const addr = httpServer.address();
 		if (addr && typeof addr === "object") return addr.port;
@@ -56922,17 +56943,23 @@ function createGameServer(options = {}) {
 	function isActiveTurn(team) {
 		return lastState !== null && lastState.phase === "aiming" && lastState.turn !== null && lastState.turn.team === team;
 	}
-	function allowAim(socketId, now) {
-		let stamps = aimTimestamps.get(socketId);
+	function allowRate(map, socketId, maxPerSec, now) {
+		let stamps = map.get(socketId);
 		if (!stamps) {
 			stamps = [];
-			aimTimestamps.set(socketId, stamps);
+			map.set(socketId, stamps);
 		}
 		const cutoff = now - 1e3;
 		while (stamps.length > 0 && stamps[0] <= cutoff) stamps.shift();
-		if (stamps.length >= AIM_MAX_PER_SECOND) return false;
+		if (stamps.length >= maxPerSec) return false;
 		stamps.push(now);
 		return true;
+	}
+	function allowAim(socketId, now) {
+		return allowRate(aimTimestamps, socketId, AIM_MAX_PER_SECOND, now);
+	}
+	function allowCpu(socketId, now) {
+		return allowRate(cpuTimestamps, socketId, CPU_MAX_PER_SECOND, now);
 	}
 	function findSeatByToken(token) {
 		if (seats.p1 && seats.p1.token === token) return seats.p1;
@@ -56995,6 +57022,7 @@ function createGameServer(options = {}) {
 					if (prevSocketId && prevSocketId !== socket.id) {
 						socketToTeam.delete(prevSocketId);
 						aimTimestamps.delete(prevSocketId);
+						cpuTimestamps.delete(prevSocketId);
 						const prevSocket = io.sockets.sockets.get(prevSocketId);
 						if (prevSocket) {
 							prevSocket.leave("phones");
@@ -57080,6 +57108,19 @@ function createGameServer(options = {}) {
 			if (seat) seat.ready = true;
 			hostSocket?.emit("phone:ready", { team });
 		});
+		socket.on("cpu", (raw) => {
+			const team = socketToTeam.get(socket.id);
+			if (!team) return;
+			if (lastState === null || lastState.phase !== "lobby") return;
+			if (seats[team === "p1" ? "p2" : "p1"] !== null) return;
+			if (!allowCpu(socket.id, Date.now())) return;
+			const msg = parseCpu(raw);
+			if (!msg) return;
+			hostSocket?.emit("phone:cpu", {
+				team,
+				level: msg.level
+			});
+		});
 		socket.on("select", (raw) => {
 			const team = socketToTeam.get(socket.id);
 			if (!team || !isActiveTurn(team)) return;
@@ -57131,6 +57172,7 @@ function createGameServer(options = {}) {
 		});
 		socket.on("disconnect", () => {
 			aimTimestamps.delete(socket.id);
+			cpuTimestamps.delete(socket.id);
 			if (socket === hostSocket) hostSocket = null;
 			const team = socketToTeam.get(socket.id);
 			if (team) {
