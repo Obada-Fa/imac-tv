@@ -56856,7 +56856,7 @@ function getLanIp() {
 	return pickLanIp(networkInterfaces(), readDefaultRouteIface()) ?? "127.0.0.1";
 }
 // server/index.ts
-var VERSION = "0.1.0+9902f1d";
+var VERSION = "0.1.0+20ca246";
 var DEFAULT_PORT = 8090;
 var AIM_MAX_PER_SECOND = 30;
 var ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
