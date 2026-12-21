@@ -57360,7 +57360,7 @@ function viewOf(p) {
 	};
 }
 // server/index.ts
-var VERSION = "0.1.0+a3d8e29";
+var VERSION = "0.1.0+ca79925";
 var DEFAULT_PORT = 8090;
 var AIM_MAX_PER_SECOND = 30;
 var CPU_MAX_PER_SECOND = 5;
@@ -57368,6 +57368,8 @@ var SETUP_MAX_PER_SECOND = 6;
 var MENU_MAX_PER_SECOND = 4;
 /** After a phone hands a seat to the CPU, hold it until the host's state shows the CPU there. */
 var CPU_CLAIM_MS = 2e3;
+/** Release a disconnected seat in lobby / results after this long (ms) so a new phone can join. */
+var SEAT_RELEASE_MS = 2e4;
 var ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function generateRoomCode() {
 	const bytes = randomBytes(4);
@@ -57436,6 +57438,8 @@ function createGameServer(options = {}) {
 	const room = generateRoomCode();
 	const lanIp = getLanIp();
 	const stats = new StatsStore({ dir: options.dataDir ?? defaultDataDir() });
+	const now = options.now ?? (() => Date.now());
+	const seatReleaseMs = options.seatReleaseMs !== void 0 && Number.isFinite(options.seatReleaseMs) && options.seatReleaseMs >= 0 ? options.seatReleaseMs : SEAT_RELEASE_MS;
 	const app = (0, import_express.default)();
 	const httpServer = createServer(app);
 	const io = new Server(httpServer, { serveClient: false });
@@ -57471,7 +57475,54 @@ function createGameServer(options = {}) {
 		p1: 0,
 		p2: 0
 	};
+	const releaseTimers = {
+		p1: null,
+		p2: null
+	};
 	let statsSentKey = "";
+	function isMatchRunning() {
+		return lastState !== null && (lastState.phase === "aiming" || lastState.phase === "resolving");
+	}
+	function clearSeatRelease(team) {
+		const timer = releaseTimers[team];
+		if (timer !== null) {
+			clearTimeout(timer);
+			releaseTimers[team] = null;
+		}
+	}
+	function releaseDisconnectedSeat(team, expected) {
+		clearSeatRelease(team);
+		if (isMatchRunning()) return;
+		const seat = seats[team];
+		if (seat !== expected || seat.socketId !== null) return;
+		seats[team] = null;
+		hostSocket?.emit("phone:leave", {
+			team,
+			left: true
+		});
+	}
+	function scheduleSeatRelease(team) {
+		clearSeatRelease(team);
+		if (isMatchRunning()) return;
+		const seat = seats[team];
+		if (!seat || seat.socketId !== null) return;
+		const since = seat.disconnectedAt ?? now();
+		const delay = Math.max(0, seatReleaseMs - (now() - since));
+		if (delay === 0) {
+			releaseDisconnectedSeat(team, seat);
+			return;
+		}
+		const timer = setTimeout(() => releaseDisconnectedSeat(team, seat), delay);
+		timer.unref();
+		releaseTimers[team] = timer;
+	}
+	function syncSeatReleases() {
+		for (const team of ["p1", "p2"]) if (isMatchRunning()) clearSeatRelease(team);
+		else {
+			const seat = seats[team];
+			if (seat && seat.socketId === null && releaseTimers[team] === null) scheduleSeatRelease(team);
+		}
+	}
 	/** Sends the stats view to the host when it changed (or always, with force). */
 	function pushStats(force = false) {
 		if (!hostSocket) return;
@@ -57532,7 +57583,7 @@ function createGameServer(options = {}) {
 	}
 	/** The CPU plays this team in a running match (or on its results): no phone may take that seat. */
 	function cpuHoldsSeat(team) {
-		if (lastState !== null && lastState.phase !== "lobby" && Date.now() - cpuClaimAt[team] < CPU_CLAIM_MS) return true;
+		if (lastState !== null && lastState.phase !== "lobby" && now() - cpuClaimAt[team] < CPU_CLAIM_MS) return true;
 		return lastState !== null && lastState.phase !== "lobby" && lastState.players.some((p) => p.team === team && p.cpu !== void 0);
 	}
 	function forgetSocket(socketId) {
@@ -57588,6 +57639,7 @@ function createGameServer(options = {}) {
 			if (result) stats.record(result);
 			io.to("phones").emit("state", state);
 			pushStats();
+			syncSeatReleases();
 		});
 		socket.on("join", (raw, ack) => {
 			const respond = (res) => {
@@ -57613,7 +57665,9 @@ function createGameServer(options = {}) {
 							prevSocket.disconnect(true);
 						}
 					}
+					clearSeatRelease(existing.team);
 					existing.socketId = socket.id;
+					existing.disconnectedAt = null;
 					existing.name = msg.name;
 					socketToTeam.set(socket.id, existing.team);
 					socket.join("phones");
@@ -57664,13 +57718,15 @@ function createGameServer(options = {}) {
 				});
 				return;
 			}
+			clearSeatRelease(msg.team);
 			const token = generateToken();
 			const seat = {
 				team: msg.team,
 				token,
 				name: msg.name,
 				socketId: socket.id,
-				ready: false
+				ready: false,
+				disconnectedAt: null
 			};
 			seats[msg.team] = seat;
 			socketToTeam.set(socket.id, msg.team);
@@ -57698,10 +57754,17 @@ function createGameServer(options = {}) {
 			const team = socketToTeam.get(socket.id);
 			if (!team) return;
 			if (lastState === null || lastState.phase !== "lobby") return;
-			if (seats[team === "p1" ? "p2" : "p1"] !== null) return;
-			if (!allowCpu(socket.id, Date.now())) return;
+			const other = team === "p1" ? "p2" : "p1";
+			const otherSeat = seats[other];
+			if (otherSeat !== null && otherSeat.socketId !== null) return;
+			if (!allowCpu(socket.id, now())) return;
 			const msg = parseCpu(raw);
 			if (!msg) return;
+			if (otherSeat !== null && msg.level !== null) {
+				clearSeatRelease(other);
+				seats[other] = null;
+				cpuClaimAt[other] = now();
+			}
 			hostSocket?.emit("phone:cpu", {
 				team,
 				level: msg.level
@@ -57711,7 +57774,7 @@ function createGameServer(options = {}) {
 			const team = socketToTeam.get(socket.id);
 			if (!team) return;
 			if (lastState === null || lastState.phase !== "lobby" && lastState.phase !== "results") return;
-			if (!allowRate(setupTimestamps, socket.id, SETUP_MAX_PER_SECOND, Date.now())) return;
+			if (!allowRate(setupTimestamps, socket.id, SETUP_MAX_PER_SECOND, now())) return;
 			const msg = parseSetup(raw);
 			if (!msg) return;
 			hostSocket?.emit("phone:setup", {
@@ -57728,7 +57791,7 @@ function createGameServer(options = {}) {
 				ok: false,
 				reason: "not_seated"
 			});
-			if (!allowRate(menuTimestamps, socket.id, MENU_MAX_PER_SECOND, Date.now())) return respond({
+			if (!allowRate(menuTimestamps, socket.id, MENU_MAX_PER_SECOND, now())) return respond({
 				ok: false,
 				reason: "rate_limited"
 			});
@@ -57744,6 +57807,7 @@ function createGameServer(options = {}) {
 			let allowed = false;
 			switch (msg.action) {
 				case "leave": {
+					clearSeatRelease(team);
 					const seat = seats[team];
 					if (seat && seat.socketId === socket.id) seats[team] = null;
 					forgetSocket(socket.id);
@@ -57770,8 +57834,11 @@ function createGameServer(options = {}) {
 					const otherSeat = seats[other];
 					allowed = phase !== null && phase !== "lobby" && !cpuHoldsSeat(other) && (otherSeat === null || otherSeat.socketId === null);
 					if (allowed) {
-						if (otherSeat !== null) seats[other] = null;
-						cpuClaimAt[other] = Date.now();
+						if (otherSeat !== null) {
+							clearSeatRelease(other);
+							seats[other] = null;
+						}
+						cpuClaimAt[other] = now();
 					}
 					break;
 				}
@@ -57799,7 +57866,7 @@ function createGameServer(options = {}) {
 		socket.on("aim", (raw) => {
 			const team = socketToTeam.get(socket.id);
 			if (!team || !isActiveTurn(team)) return;
-			if (!allowAim(socket.id, Date.now())) return;
+			if (!allowAim(socket.id, now())) return;
 			const msg = parseAim(raw);
 			if (!msg || !aimAllowed(team, msg.soldierId, msg.angleDeg)) return;
 			hostSocket?.emit("phone:aim", {
@@ -57832,7 +57899,7 @@ function createGameServer(options = {}) {
 		socket.on("charge", (raw) => {
 			const team = socketToTeam.get(socket.id);
 			if (!team || !isActiveTurn(team)) return;
-			if (!allowAim(socket.id, Date.now())) return;
+			if (!allowAim(socket.id, now())) return;
 			const msg = parseCharge(raw);
 			if (!msg || !jumpAllowed(team, msg.soldierId)) return;
 			hostSocket?.emit("phone:charge", {
@@ -57872,7 +57939,9 @@ function createGameServer(options = {}) {
 				const seat = seats[team];
 				if (seat && seat.socketId === socket.id) {
 					seat.socketId = null;
+					seat.disconnectedAt = now();
 					hostSocket?.emit("phone:leave", { team });
+					scheduleSeatRelease(team);
 				}
 			}
 		});
@@ -57888,6 +57957,8 @@ function createGameServer(options = {}) {
 		});
 	}
 	function close() {
+		clearSeatRelease("p1");
+		clearSeatRelease("p2");
 		return new Promise((resolveClose) => {
 			io.close(() => {
 				httpServer.close(() => resolveClose());
@@ -57921,4 +57992,4 @@ if ((process.argv[1] ? resolve(process.argv[1]) : "") === import.meta.filename) 
 	process.on("SIGTERM", shutdown);
 	process.on("SIGINT", shutdown);
 }
-export { createGameServer, finishedMatch };
+export { SEAT_RELEASE_MS, createGameServer, finishedMatch };

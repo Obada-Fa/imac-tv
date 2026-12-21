@@ -243,7 +243,7 @@
     "floor": 1,
     "label": "powder cellar",
     "exposure": {
-     "rifle": "O",
+     "jumper": "O",
      "grenade": "O",
      "rocket": "O",
      "mortar": "-"
@@ -256,7 +256,7 @@
     "floor": 1,
     "label": "front cellar",
     "exposure": {
-     "rifle": "D",
+     "jumper": "D",
      "grenade": "D",
      "rocket": "D",
      "mortar": "C"
@@ -269,7 +269,7 @@
     "floor": 2,
     "label": "deep corner",
     "exposure": {
-     "rifle": "O",
+     "jumper": "O",
      "grenade": "O",
      "rocket": "O",
      "mortar": "-"
@@ -282,7 +282,7 @@
     "floor": 2,
     "label": "fuse window",
     "exposure": {
-     "rifle": "D",
+     "jumper": "D",
      "grenade": "D",
      "rocket": "D",
      "mortar": "O"
@@ -295,7 +295,7 @@
     "floor": 3,
     "label": "steel-lid attic",
     "exposure": {
-     "rifle": "O",
+     "jumper": "O",
      "grenade": "O",
      "rocket": "O",
      "mortar": "-"
@@ -308,7 +308,7 @@
     "floor": 3,
     "label": "open attic",
     "exposure": {
-     "rifle": "D",
+     "jumper": "D",
      "grenade": "D",
      "rocket": "D",
      "mortar": "D"
@@ -329,7 +329,7 @@
    "restitution": 0.15,
    "cost_per_cell": 1,
    "damage_mult": {
-    "rifle": 1,
+    "jumper": 1,
     "grenade": 1.5,
     "rocket": 1.5,
     "mortar": 1.5
@@ -343,7 +343,7 @@
    "restitution": 0.05,
    "cost_per_cell": 2,
    "damage_mult": {
-    "rifle": 0.2,
+    "jumper": 0.2,
     "grenade": 0.5,
     "rocket": 1,
     "mortar": 1.2
@@ -357,7 +357,7 @@
    "restitution": 0.1,
    "cost_per_cell": 1.5,
    "damage_mult": {
-    "rifle": 1,
+    "jumper": 1,
     "grenade": 1,
     "rocket": 1,
     "mortar": 1
@@ -371,7 +371,7 @@
    "restitution": 0.15,
    "cost_per_cell": 4,
    "damage_mult": {
-    "rifle": 0,
+    "jumper": 0,
     "grenade": 0.1,
     "rocket": 0.5,
     "mortar": 0.8
@@ -381,7 +381,7 @@
  },
  "weapons_structure": {
   "_note": "structure damage is a proposal; soldier damage stays in GDD section 5. block_damage = structure_damage * damage_mult[material]; splash falls off linearly to 40% at the radius edge",
-  "rifle": {
+  "jumper": {
    "structure_damage": 12,
    "splash_radius_cells": 0
   },
