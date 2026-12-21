@@ -1,9 +1,9 @@
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { networkInterfaces } from "node:os";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeSync } from "node:fs";
+import { homedir, networkInterfaces, tmpdir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
 // \0rolldown/runtime.js
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -56637,15 +56637,44 @@ var TWISTS = [
 	"bounce",
 	"sudden"
 ];
+/** Lowest aim angle for a role (degrees): -90 for the Jumper, ANGLE_MIN for every other weapon. */
+function angleMinFor(role) {
+	return role === "jumper" ? -90 : -30;
+}
+/**
+* The turn's Jumper is off the ground. 'rise': going up (no input yet). 'air': at the top, the air window is open
+* until endsAt (epoch ms; a pause moves it), one aim/fire stroke fires. 'fall': coming back down (shot fired or the
+* window ran out). endsAt is 0 outside 'air'. ms: the window time that was left when endsAt was set (JUMP_WINDOW_MS when
+* it opens, less after a pause); a phone counts ms down from when it got the state, so a skewed phone clock can't
+* shorten the 2 s window.
+*/
+var JUMP_STAGES = [
+	"rise",
+	"air",
+	"fall"
+];
+/**
+* Phone game menu (the small menu button on the controller). 'pause'/'resume': freeze/unfreeze the match.
+* 'restart': same arena, twist and players, fresh towers. 'lobby': back to the lobby. 'leave': free this
+* phone's seat. 'cpu': the CPU takes the other seat while it is empty (its player left).
+*/
+var MENU_ACTIONS = [
+	"pause",
+	"resume",
+	"restart",
+	"lobby",
+	"leave",
+	"cpu"
+];
 var CONTROL_CHARS_RE = /[\u0000-\u001F\u007F-\u009F]/g;
-function isRecord(x) {
+function isRecord$1(x) {
 	return typeof x === "object" && x !== null && !Array.isArray(x);
 }
 function isTeam(x) {
 	return x === "p1" || x === "p2";
 }
 function isRole(x) {
-	return x === "rifle" || x === "grenade" || x === "rocket" || x === "mortar";
+	return x === "jumper" || x === "grenade" || x === "rocket" || x === "mortar";
 }
 function isPhase(x) {
 	return x === "lobby" || x === "aiming" || x === "resolving" || x === "results";
@@ -56655,6 +56684,9 @@ function isArena(x) {
 }
 function isTwist(x) {
 	return typeof x === "string" && TWISTS.includes(x);
+}
+function isMenuAction(x) {
+	return typeof x === "string" && MENU_ACTIONS.includes(x);
 }
 function isCpuLevel(x) {
 	return x === "easy" || x === "normal" || x === "hard";
@@ -56676,7 +56708,7 @@ function cleanName(raw) {
 	return Array.from(stripped).slice(0, 12).join("").trim();
 }
 function parseJoin(x) {
-	if (!isRecord(x)) return null;
+	if (!isRecord$1(x)) return null;
 	if (typeof x.name !== "string") return null;
 	const name = cleanName(x.name);
 	if (name.length === 0) return null;
@@ -56695,20 +56727,20 @@ function parseJoin(x) {
 	};
 }
 function parseReady(x) {
-	if (!isRecord(x)) return null;
+	if (!isRecord$1(x)) return null;
 	return {};
 }
 function parseSelect(x) {
-	if (!isRecord(x)) return null;
+	if (!isRecord$1(x)) return null;
 	if (!isCleanNonEmptyString(x.soldierId, 64)) return null;
 	return { soldierId: x.soldierId };
 }
 function parseAim(x) {
-	if (!isRecord(x)) return null;
+	if (!isRecord$1(x)) return null;
 	if (!isCleanNonEmptyString(x.soldierId, 64)) return null;
 	const { angleDeg, power } = x;
 	if (typeof angleDeg !== "number" || !Number.isFinite(angleDeg)) return null;
-	if (angleDeg < -30 || angleDeg > 90) return null;
+	if (angleDeg < -90 || angleDeg > 90) return null;
 	if (typeof power !== "number" || !Number.isInteger(power)) return null;
 	if (power < 0 || power > 100) return null;
 	return {
@@ -56717,26 +56749,40 @@ function parseAim(x) {
 		power
 	};
 }
+function parseCharge(x) {
+	if (!isRecord$1(x)) return null;
+	if (!isCleanNonEmptyString(x.soldierId, 64)) return null;
+	const { height } = x;
+	if (typeof height !== "number" || !Number.isInteger(height)) return null;
+	if (height < 0 || height > 100) return null;
+	return {
+		soldierId: x.soldierId,
+		height
+	};
+}
+function parseJump(x) {
+	return parseCharge(x);
+}
 function parseCancel(x) {
-	if (!isRecord(x)) return null;
+	if (!isRecord$1(x)) return null;
 	return {};
 }
 function parseFire(x) {
 	return parseAim(x);
 }
 function parseRematch(x) {
-	if (!isRecord(x)) return null;
+	if (!isRecord$1(x)) return null;
 	return {};
 }
 function parseCpu(x) {
-	if (!isRecord(x)) return null;
+	if (!isRecord$1(x)) return null;
 	if (x.level === null) return { level: null };
 	if (isCpuLevel(x.level)) return { level: x.level };
 	return null;
 }
 /** Valid when it names at least one known arena or twist and nothing unknown. */
 function parseSetup(x) {
-	if (!isRecord(x)) return null;
+	if (!isRecord$1(x)) return null;
 	if (x.arena !== void 0 && !isArena(x.arena)) return null;
 	if (x.twist !== void 0 && !isTwist(x.twist)) return null;
 	if (x.arena === void 0 && x.twist === void 0) return null;
@@ -56745,12 +56791,43 @@ function parseSetup(x) {
 	if (x.twist !== void 0) out.twist = x.twist;
 	return out;
 }
+/** Valid when it names one known menu action; extra keys are dropped. */
+function parseMenu(x) {
+	if (!isRecord$1(x)) return null;
+	if (!isMenuAction(x.action)) return null;
+	return { action: x.action };
+}
+function parsePause(x) {
+	if (!isRecord$1(x)) return null;
+	if (x.reason === "menu" && (isTeam(x.by) || x.by === "host")) return {
+		reason: "menu",
+		by: x.by
+	};
+	if (x.reason === "left" && isTeam(x.team)) return {
+		reason: "left",
+		team: x.team
+	};
+	return null;
+}
+function parseJumpView(x) {
+	if (!isRecord$1(x)) return null;
+	if (!isCleanNonEmptyString(x.soldierId, 64)) return null;
+	if (typeof x.stage !== "string" || !JUMP_STAGES.includes(x.stage)) return null;
+	if (typeof x.endsAt !== "number" || !Number.isFinite(x.endsAt) || x.endsAt < 0) return null;
+	if (typeof x.ms !== "number" || !Number.isFinite(x.ms) || x.ms < 0 || x.ms > 2e3) return null;
+	return {
+		soldierId: x.soldierId,
+		stage: x.stage,
+		endsAt: x.endsAt,
+		ms: x.ms
+	};
+}
 function parseHostHello(x) {
-	if (!isRecord(x)) return null;
+	if (!isRecord$1(x)) return null;
 	return {};
 }
 function parseSoldierView(x) {
-	if (!isRecord(x)) return null;
+	if (!isRecord$1(x)) return null;
 	if (!isCleanNonEmptyString(x.id, 64)) return null;
 	if (!isRole(x.role)) return null;
 	if (typeof x.hp !== "number" || !Number.isFinite(x.hp)) return null;
@@ -56767,7 +56844,7 @@ function parseSoldierView(x) {
 	};
 }
 function parsePlayerView(x) {
-	if (!isRecord(x)) return null;
+	if (!isRecord$1(x)) return null;
 	if (!isTeam(x.team)) return null;
 	if (typeof x.name !== "string") return null;
 	const name = cleanName(x.name);
@@ -56791,8 +56868,8 @@ function parsePlayerView(x) {
 	};
 }
 function parsePublicState(x) {
-	if (!isRecord(x)) return null;
-	if (x.v !== 1) return null;
+	if (!isRecord$1(x)) return null;
+	if (x.v !== 2) return null;
 	if (!isPhase(x.phase)) return null;
 	if (!isCleanNonEmptyString(x.room, 32)) return null;
 	if (!Array.isArray(x.players)) return null;
@@ -56804,7 +56881,7 @@ function parsePublicState(x) {
 	}
 	let turn = null;
 	if (x.turn !== null) {
-		if (!isRecord(x.turn)) return null;
+		if (!isRecord$1(x.turn)) return null;
 		if (!isTeam(x.turn.team)) return null;
 		if (typeof x.turn.endsAt !== "number" || !Number.isFinite(x.turn.endsAt) || x.turn.endsAt < 0) return null;
 		turn = {
@@ -56812,7 +56889,7 @@ function parsePublicState(x) {
 			endsAt: x.turn.endsAt
 		};
 	}
-	if (!isRecord(x.squads)) return null;
+	if (!isRecord$1(x.squads)) return null;
 	if (!Array.isArray(x.squads.p1) || !Array.isArray(x.squads.p2)) return null;
 	const p1 = [];
 	for (const item of x.squads.p1) {
@@ -56830,14 +56907,26 @@ function parsePublicState(x) {
 	if (winner !== null && winner !== "draw" && !isTeam(winner)) return null;
 	let setup;
 	if (x.setup !== void 0) {
-		if (!isRecord(x.setup) || !isArena(x.setup.arena) || !isTwist(x.setup.twist)) return null;
+		if (!isRecord$1(x.setup) || !isArena(x.setup.arena) || !isTwist(x.setup.twist)) return null;
 		setup = {
 			arena: x.setup.arena,
 			twist: x.setup.twist
 		};
 	}
+	let pause;
+	if (x.pause !== void 0) {
+		const p = parsePause(x.pause);
+		if (!p) return null;
+		pause = p;
+	}
+	let jump;
+	if (x.jump !== void 0) {
+		const j = parseJumpView(x.jump);
+		if (!j) return null;
+		jump = j;
+	}
 	return {
-		v: 1,
+		v: 2,
 		phase: x.phase,
 		room: x.room,
 		players,
@@ -56847,7 +56936,9 @@ function parsePublicState(x) {
 			p2
 		},
 		winner,
-		...setup ? { setup } : {}
+		...setup ? { setup } : {},
+		...pause ? { pause } : {},
+		...jump ? { jump } : {}
 	};
 }
 // server/lan.ts
@@ -56917,12 +57008,366 @@ function pickLanIp(nets, defaultIface = null) {
 function getLanIp() {
 	return pickLanIp(networkInterfaces(), readDefaultRouteIface()) ?? "127.0.0.1";
 }
+// server/stats.ts
+var STATS_FILE = "stats.json";
+/** Most head-to-head pairs kept; the oldest pair is dropped first. */
+var MAX_PAIRS = 1e3;
+var MAX_COUNT = 1e9;
+/**
+* Where the stats live: TT_DATA_DIR if set, else the OS user-data folder
+* (Linux $XDG_DATA_HOME/tower-tumble or ~/.local/share/tower-tumble, Windows %APPDATA%\tower-tumble,
+* macOS ~/Library/Application Support/tower-tumble).
+*/
+function resolveDataDir(env = process.env, platform = process.platform, home = homedir()) {
+	const override = env.TT_DATA_DIR?.trim();
+	if (override) return resolve(override);
+	if (platform === "win32") {
+		const appData = env.APPDATA?.trim();
+		return join(appData && isAbsolute(appData) ? appData : join(home, "AppData", "Roaming"), "tower-tumble");
+	}
+	if (platform === "darwin") return join(home, "Library", "Application Support", "tower-tumble");
+	const xdg = env.XDG_DATA_HOME?.trim();
+	return join(xdg && isAbsolute(xdg) ? xdg : join(home, ".local", "share"), "tower-tumble");
+}
+/** Same name ignoring case = same player. */
+function playerKey(name) {
+	return cleanName(name).normalize("NFC").toLowerCase();
+}
+function pairId(a, b) {
+	return JSON.stringify(a < b ? [a, b] : [b, a]);
+}
+function isCount(x) {
+	return typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= MAX_COUNT;
+}
+function isRecord(x) {
+	return typeof x === "object" && x !== null && !Array.isArray(x);
+}
+function parsePlayer(x) {
+	if (!isRecord(x) || typeof x.name !== "string") return null;
+	const name = cleanName(x.name);
+	if (name.length === 0 || name !== x.name || Array.from(name).length > 12) return null;
+	for (const k of [
+		"games",
+		"wins",
+		"draws",
+		"peopleGames",
+		"peopleWins",
+		"cpuGames",
+		"cpuWins"
+	]) if (!isCount(x[k])) return null;
+	const last = typeof x.last === "number" && Number.isFinite(x.last) && x.last >= 0 ? x.last : 0;
+	const r = {
+		name,
+		games: x.games,
+		wins: x.wins,
+		draws: x.draws,
+		peopleGames: x.peopleGames,
+		peopleWins: x.peopleWins,
+		cpuGames: x.cpuGames,
+		cpuWins: x.cpuWins,
+		last
+	};
+	if (r.peopleWins > r.peopleGames || r.cpuWins > r.cpuGames || r.wins > r.games) return null;
+	return r;
+}
+function parsePair(x) {
+	if (!isRecord(x) || typeof x.a !== "string" || typeof x.b !== "string") return null;
+	if (x.a === x.b || playerKey(x.a) !== x.a || playerKey(x.b) !== x.b || x.a.length === 0 || x.b.length === 0) return null;
+	if (!isCount(x.aWins) || !isCount(x.bWins) || !isCount(x.draws)) return null;
+	const last = typeof x.last === "number" && Number.isFinite(x.last) && x.last >= 0 ? x.last : 0;
+	return x.a < x.b ? {
+		a: x.a,
+		b: x.b,
+		aWins: x.aWins,
+		bWins: x.bWins,
+		draws: x.draws,
+		last
+	} : {
+		a: x.b,
+		b: x.a,
+		aWins: x.bWins,
+		bWins: x.aWins,
+		draws: x.draws,
+		last
+	};
+}
+var StatsStore = class {
+	dir;
+	file;
+	/** bumped on every change (the server re-sends the stats view when it moves) */
+	rev = 0;
+	players = /* @__PURE__ */ new Map();
+	pairs = /* @__PURE__ */ new Map();
+	now;
+	warn;
+	constructor(opts) {
+		this.dir = resolve(opts.dir);
+		this.file = join(this.dir, STATS_FILE);
+		this.now = opts.now ?? (() => Date.now());
+		this.warn = opts.warn ?? ((m) => console.warn(m));
+		this.load();
+	}
+	load() {
+		let text;
+		try {
+			if (statSync(this.file).size > 524288) {
+				this.quarantine("too big");
+				return;
+			}
+			text = readFileSync(this.file, "utf8");
+		} catch (err) {
+			if (err.code !== "ENOENT") this.warn(`stats: can't read ${STATS_FILE} (${err.code ?? "error"}); starting fresh`);
+			return;
+		}
+		let data;
+		try {
+			data = JSON.parse(text);
+		} catch {
+			this.quarantine("not JSON");
+			return;
+		}
+		if (!isRecord(data) || data.v !== 1 || !Array.isArray(data.players) || !Array.isArray(data.h2h)) {
+			this.quarantine("unknown format");
+			return;
+		}
+		for (const raw of data.players.slice(0, 200)) {
+			const p = parsePlayer(raw);
+			if (p && !this.players.has(playerKey(p.name))) this.players.set(playerKey(p.name), p);
+		}
+		for (const raw of data.h2h.slice(0, MAX_PAIRS)) {
+			const r = parsePair(raw);
+			if (r && this.players.has(r.a) && this.players.has(r.b)) this.pairs.set(pairId(r.a, r.b), r);
+		}
+	}
+	/** A file we can't use is kept as stats.json.bak (replacing an older .bak) and the stats start fresh. */
+	quarantine(why) {
+		try {
+			renameSync(this.file, `${this.file}.bak`);
+			this.warn(`stats: ${STATS_FILE} was ${why}; kept it as ${STATS_FILE}.bak and started fresh`);
+		} catch {
+			this.warn(`stats: ${STATS_FILE} was ${why}; starting fresh`);
+		}
+	}
+	toJSON() {
+		return {
+			v: 1,
+			players: [...this.players.values()],
+			h2h: [...this.pairs.values()]
+		};
+	}
+	/** Atomic write: a temp file in the same folder, fsync, then rename over stats.json. */
+	save() {
+		const tmp = `${this.file}.${process.pid}.tmp`;
+		try {
+			mkdirSync(this.dir, {
+				recursive: true,
+				mode: 448
+			});
+			const fd = openSync(tmp, "w", 384);
+			try {
+				writeSync(fd, JSON.stringify(this.toJSON()));
+				fsyncSync(fd);
+			} finally {
+				closeSync(fd);
+			}
+			renameSync(tmp, this.file);
+			return true;
+		} catch (err) {
+			this.warn(`stats: couldn't save (${err.code ?? "error"})`);
+			try {
+				unlinkSync(tmp);
+			} catch {}
+			return false;
+		}
+	}
+	/**
+	* One finished match. Skipped (returns false) when a side has no usable name, both sides are the CPU, or both
+	* humans are the same player. Saves the file.
+	*/
+	record(result) {
+		const sides = ["p1", "p2"];
+		const human = (t) => result[t].cpu === void 0;
+		const humans = sides.filter(human);
+		if (humans.length === 0) return false;
+		const keys = {};
+		for (const t of humans) {
+			const name = cleanName(result[t].name);
+			if (!name) return false;
+			keys[t] = playerKey(name);
+		}
+		if (humans.length === 2 && keys.p1 === keys.p2) return false;
+		const now = this.now();
+		const vsPeople = humans.length === 2;
+		for (const t of humans) {
+			const k = keys[t];
+			let p = this.players.get(k);
+			if (!p) {
+				this.makeRoom(new Set(Object.values(keys)));
+				p = {
+					name: "",
+					games: 0,
+					wins: 0,
+					draws: 0,
+					peopleGames: 0,
+					peopleWins: 0,
+					cpuGames: 0,
+					cpuWins: 0,
+					last: 0
+				};
+				this.players.set(k, p);
+			}
+			p.name = cleanName(result[t].name);
+			p.last = now;
+			p.games = Math.min(MAX_COUNT, p.games + 1);
+			if (vsPeople) p.peopleGames = Math.min(MAX_COUNT, p.peopleGames + 1);
+			else p.cpuGames = Math.min(MAX_COUNT, p.cpuGames + 1);
+			if (result.winner === "draw") p.draws = Math.min(MAX_COUNT, p.draws + 1);
+			else if (result.winner === t) {
+				p.wins = Math.min(MAX_COUNT, p.wins + 1);
+				if (vsPeople) p.peopleWins = Math.min(MAX_COUNT, p.peopleWins + 1);
+				else p.cpuWins = Math.min(MAX_COUNT, p.cpuWins + 1);
+			}
+		}
+		if (vsPeople) {
+			const id = pairId(keys.p1, keys.p2);
+			let r = this.pairs.get(id);
+			if (!r) {
+				if (this.pairs.size >= 1e3) this.dropOldestPair();
+				const [a, b] = keys.p1 < keys.p2 ? [keys.p1, keys.p2] : [keys.p2, keys.p1];
+				r = {
+					a,
+					b,
+					aWins: 0,
+					bWins: 0,
+					draws: 0,
+					last: 0
+				};
+				this.pairs.set(id, r);
+			}
+			r.last = now;
+			if (result.winner === "draw") r.draws = Math.min(MAX_COUNT, r.draws + 1);
+			else if (keys[result.winner] === r.a) r.aWins = Math.min(MAX_COUNT, r.aWins + 1);
+			else r.bWins = Math.min(MAX_COUNT, r.bWins + 1);
+		}
+		this.rev++;
+		this.save();
+		return true;
+	}
+	/** Before adding a player: drop the least recently seen ones (never the players of this match). */
+	makeRoom(keep) {
+		while (this.players.size >= 200) {
+			let oldest = null;
+			let oldestT = 1e400;
+			for (const [k, p] of this.players) if (!keep.has(k) && p.last < oldestT) {
+				oldest = k;
+				oldestT = p.last;
+			}
+			if (oldest === null) return;
+			this.players.delete(oldest);
+			for (const [id, r] of this.pairs) if (r.a === oldest || r.b === oldest) this.pairs.delete(id);
+		}
+	}
+	dropOldestPair() {
+		let oldest = null;
+		let oldestT = 1e400;
+		for (const [id, r] of this.pairs) if (r.last < oldestT) {
+			oldest = id;
+			oldestT = r.last;
+		}
+		if (oldest !== null) this.pairs.delete(oldest);
+	}
+	player(name) {
+		const p = this.players.get(playerKey(name));
+		return p ? { ...viewOf(p) } : null;
+	}
+	/** wins of a and b against each other, and draws (zeros when they never met) */
+	headToHead(nameA, nameB) {
+		const ka = playerKey(nameA);
+		const kb = playerKey(nameB);
+		const r = this.pairs.get(pairId(ka, kb));
+		if (!r || ka === kb) return {
+			a: 0,
+			b: 0,
+			draws: 0
+		};
+		return ka === r.a ? {
+			a: r.aWins,
+			b: r.bWins,
+			draws: r.draws
+		} : {
+			a: r.bWins,
+			b: r.aWins,
+			draws: r.draws
+		};
+	}
+	/** Top players by wins against people (then fewer games, then name). Only players who played people. */
+	hall(n = 5) {
+		return [...this.players.values()].filter((p) => p.peopleGames > 0).sort((x, y) => y.peopleWins - x.peopleWins || x.peopleGames - y.peopleGames || y.last - x.last || (x.name < y.name ? -1 : 1)).slice(0, n).map(viewOf);
+	}
+	get size() {
+		return this.players.size;
+	}
+	get pairCount() {
+		return this.pairs.size;
+	}
+	/**
+	* The host's view: the hall of fame plus the seated players' records and their head-to-head. `state` is the
+	* host's last state (names of the current players); the CPU has no record.
+	*/
+	view(state) {
+		const seats = {};
+		const human = {};
+		for (const p of state?.players ?? []) {
+			if (p.cpu !== void 0 || !p.name) continue;
+			human[p.team] = p.name;
+			const rec = this.player(p.name);
+			seats[p.team] = rec ?? {
+				name: cleanName(p.name),
+				wins: 0,
+				games: 0,
+				draws: 0,
+				peopleWins: 0,
+				peopleGames: 0,
+				cpuWins: 0,
+				cpuGames: 0
+			};
+		}
+		const view = {
+			hall: this.hall(),
+			seats
+		};
+		if (human.p1 && human.p2 && playerKey(human.p1) !== playerKey(human.p2)) {
+			const h = this.headToHead(human.p1, human.p2);
+			view.h2h = {
+				p1: h.a,
+				p2: h.b,
+				draws: h.draws
+			};
+		}
+		return view;
+	}
+};
+function viewOf(p) {
+	return {
+		name: p.name,
+		wins: p.wins,
+		games: p.games,
+		draws: p.draws,
+		peopleWins: p.peopleWins,
+		peopleGames: p.peopleGames,
+		cpuWins: p.cpuWins,
+		cpuGames: p.cpuGames
+	};
+}
 // server/index.ts
-var VERSION = "0.1.0+f6a74bc";
+var VERSION = "0.1.0+a3d8e29";
 var DEFAULT_PORT = 8090;
 var AIM_MAX_PER_SECOND = 30;
 var CPU_MAX_PER_SECOND = 5;
 var SETUP_MAX_PER_SECOND = 6;
+var MENU_MAX_PER_SECOND = 4;
+/** After a phone hands a seat to the CPU, hold it until the host's state shows the CPU there. */
+var CPU_CLAIM_MS = 2e3;
 var ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function generateRoomCode() {
 	const bytes = randomBytes(4);
@@ -56932,6 +57377,48 @@ function generateRoomCode() {
 }
 function generateToken() {
 	return randomBytes(24).toString("base64url");
+}
+/**
+* The result of a match that just finished, or null. The server records only what it can check itself: the host's
+* state went from a running phase straight to 'results' (a restart, a return to the lobby or an abandoned match
+* never gets there), the winner agrees with the squads, there is one player per team, and every human side is a
+* seat this server holds (its name comes from the seat, i.e. from the phone's validated join). Phones can't send
+* results at all.
+*/
+function finishedMatch(prevPhase, state, seatName) {
+	if (prevPhase !== "aiming" && prevPhase !== "resolving") return null;
+	if (state.phase !== "results" || state.winner === null) return null;
+	const alive = (t) => state.squads[t].filter((s) => s.alive).length;
+	if (state.squads.p1.length === 0 || state.squads.p2.length === 0) return null;
+	const a1 = alive("p1");
+	const a2 = alive("p2");
+	if (!(state.winner === "draw" ? a1 === 0 && a2 === 0 : state.winner === "p1" ? a1 > 0 && a2 === 0 : a2 > 0 && a1 === 0)) return null;
+	const sides = { winner: state.winner };
+	for (const team of ["p1", "p2"]) {
+		const views = state.players.filter((p) => p.team === team);
+		if (views.length !== 1) return null;
+		const v = views[0];
+		const seat = seatName(team);
+		if (v.cpu !== void 0) {
+			if (seat !== null) return null;
+			sides[team] = {
+				name: "CPU",
+				cpu: v.cpu
+			};
+		} else {
+			if (seat === null) return null;
+			sides[team] = { name: seat };
+		}
+	}
+	return sides;
+}
+/**
+* TT_DATA_DIR, else the OS user-data folder. Under `node --test` without TT_DATA_DIR, a unique temp path instead
+* (created only if a match gets recorded): no test run may ever touch the real stats.
+*/
+function defaultDataDir() {
+	if (!process.env.TT_DATA_DIR?.trim() && process.env.NODE_TEST_CONTEXT) return join(tmpdir(), `tt-test-data-${process.pid}-${randomBytes(6).toString("hex")}`);
+	return resolveDataDir();
 }
 function isLoopbackAddress(addr) {
 	if (!addr) return false;
@@ -56948,6 +57435,7 @@ function createGameServer(options = {}) {
 	const distDir = options.distDir ?? (existsSync(kitWww) ? kitWww : resolve(import.meta.dirname, "..", "dist"));
 	const room = generateRoomCode();
 	const lanIp = getLanIp();
+	const stats = new StatsStore({ dir: options.dataDir ?? defaultDataDir() });
 	const app = (0, import_express.default)();
 	const httpServer = createServer(app);
 	const io = new Server(httpServer, { serveClient: false });
@@ -56969,6 +57457,7 @@ function createGameServer(options = {}) {
 	let lastState = null;
 	let currentTurnKey = null;
 	let firedThisTurn = false;
+	let jumpedThisTurn = false;
 	const seats = {
 		p1: null,
 		p2: null
@@ -56977,6 +57466,21 @@ function createGameServer(options = {}) {
 	const aimTimestamps = /* @__PURE__ */ new Map();
 	const cpuTimestamps = /* @__PURE__ */ new Map();
 	const setupTimestamps = /* @__PURE__ */ new Map();
+	const menuTimestamps = /* @__PURE__ */ new Map();
+	const cpuClaimAt = {
+		p1: 0,
+		p2: 0
+	};
+	let statsSentKey = "";
+	/** Sends the stats view to the host when it changed (or always, with force). */
+	function pushStats(force = false) {
+		if (!hostSocket) return;
+		const names = (lastState?.players ?? []).map((p) => `${p.team}:${p.cpu ?? ""}:${p.name}`).join("|");
+		const key = `${stats.rev}|${names}`;
+		if (!force && key === statsSentKey) return;
+		statsSentKey = key;
+		hostSocket.emit("stats", stats.view(lastState));
+	}
 	function getPort() {
 		const addr = httpServer.address();
 		if (addr && typeof addr === "object") return addr.port;
@@ -56986,7 +57490,27 @@ function createGameServer(options = {}) {
 		return `http://${lanIp}:${getPort()}/`;
 	}
 	function isActiveTurn(team) {
-		return lastState !== null && lastState.phase === "aiming" && lastState.turn !== null && lastState.turn.team === team;
+		return lastState !== null && lastState.phase === "aiming" && lastState.pause === void 0 && lastState.turn !== null && lastState.turn.team === team;
+	}
+	/** The soldier as the last host state shows it (only the team's own squad). */
+	function soldierOf(team, soldierId) {
+		return lastState?.squads[team].find((s) => s.id === soldierId) ?? null;
+	}
+	/**
+	* aim / fire: the soldier must be the team's own, the angle inside his role's range, and the Jumper aims only in
+	* the air (his air window, per the last state); while he is in the air nobody else aims.
+	*/
+	function aimAllowed(team, soldierId, angleDeg) {
+		const s = soldierOf(team, soldierId);
+		if (!s || !s.alive || angleDeg < angleMinFor(s.role)) return false;
+		const jump = lastState?.jump;
+		if (jump) return jump.soldierId === soldierId && jump.stage === "air";
+		return s.role !== "jumper";
+	}
+	/** charge / jump: the team's own living Jumper who may fire this turn, while nobody is in the air. */
+	function jumpAllowed(team, soldierId) {
+		const s = soldierOf(team, soldierId);
+		return !!s && s.role === "jumper" && s.alive && s.canFire && lastState?.jump === void 0;
 	}
 	function allowRate(map, socketId, maxPerSec, now) {
 		let stamps = map.get(socketId);
@@ -57005,6 +57529,17 @@ function createGameServer(options = {}) {
 	}
 	function allowCpu(socketId, now) {
 		return allowRate(cpuTimestamps, socketId, CPU_MAX_PER_SECOND, now);
+	}
+	/** The CPU plays this team in a running match (or on its results): no phone may take that seat. */
+	function cpuHoldsSeat(team) {
+		if (lastState !== null && lastState.phase !== "lobby" && Date.now() - cpuClaimAt[team] < CPU_CLAIM_MS) return true;
+		return lastState !== null && lastState.phase !== "lobby" && lastState.players.some((p) => p.team === team && p.cpu !== void 0);
+	}
+	function forgetSocket(socketId) {
+		socketToTeam.delete(socketId);
+		aimTimestamps.delete(socketId);
+		cpuTimestamps.delete(socketId);
+		setupTimestamps.delete(socketId);
 	}
 	function findSeatByToken(token) {
 		if (seats.p1 && seats.p1.token === token) return seats.p1;
@@ -57030,6 +57565,7 @@ function createGameServer(options = {}) {
 				joinUrl,
 				qrSvg
 			});
+			pushStats(true);
 		});
 		socket.on("host:state", (raw) => {
 			if (!isLoopbackSocket(socket) || socket !== hostSocket) return;
@@ -57040,13 +57576,18 @@ function createGameServer(options = {}) {
 				if (key !== currentTurnKey) {
 					currentTurnKey = key;
 					firedThisTurn = false;
+					jumpedThisTurn = false;
 				}
 			} else {
 				currentTurnKey = null;
 				firedThisTurn = false;
+				jumpedThisTurn = false;
 			}
+			const result = finishedMatch(lastState?.phase ?? null, state, (t) => seats[t]?.name ?? null);
 			lastState = state;
+			if (result) stats.record(result);
 			io.to("phones").emit("state", state);
+			pushStats();
 		});
 		socket.on("join", (raw, ack) => {
 			const respond = (res) => {
@@ -57065,10 +57606,7 @@ function createGameServer(options = {}) {
 				if (existing) {
 					const prevSocketId = existing.socketId;
 					if (prevSocketId && prevSocketId !== socket.id) {
-						socketToTeam.delete(prevSocketId);
-						aimTimestamps.delete(prevSocketId);
-						cpuTimestamps.delete(prevSocketId);
-						setupTimestamps.delete(prevSocketId);
+						forgetSocket(prevSocketId);
 						const prevSocket = io.sockets.sockets.get(prevSocketId);
 						if (prevSocket) {
 							prevSocket.leave("phones");
@@ -57110,17 +57648,19 @@ function createGameServer(options = {}) {
 					return;
 				}
 			}
-			if (seats.p1 !== null && seats.p2 !== null) {
+			if (cpuHoldsSeat(msg.team)) {
 				respond({
 					ok: false,
-					reason: "room_full"
+					reason: "cpu_seat"
 				});
 				return;
 			}
-			if (seats[msg.team] !== null) {
+			const wanted = seats[msg.team];
+			if (wanted !== null && wanted.socketId !== null) {
+				const otherSeat = seats[msg.team === "p1" ? "p2" : "p1"];
 				respond({
 					ok: false,
-					reason: "team_taken"
+					reason: otherSeat !== null && otherSeat.socketId !== null ? "room_full" : "team_taken"
 				});
 				return;
 			}
@@ -57179,6 +57719,73 @@ function createGameServer(options = {}) {
 				...msg
 			});
 		});
+		socket.on("menu", (raw, ack) => {
+			const respond = (res) => {
+				if (typeof ack === "function") ack(res);
+			};
+			const team = socketToTeam.get(socket.id);
+			if (!team) return respond({
+				ok: false,
+				reason: "not_seated"
+			});
+			if (!allowRate(menuTimestamps, socket.id, MENU_MAX_PER_SECOND, Date.now())) return respond({
+				ok: false,
+				reason: "rate_limited"
+			});
+			const msg = parseMenu(raw);
+			if (!msg) return respond({
+				ok: false,
+				reason: "invalid_payload"
+			});
+			const phase = lastState?.phase ?? null;
+			const running = phase === "aiming" || phase === "resolving";
+			const pause = lastState?.pause;
+			const other = team === "p1" ? "p2" : "p1";
+			let allowed = false;
+			switch (msg.action) {
+				case "leave": {
+					const seat = seats[team];
+					if (seat && seat.socketId === socket.id) seats[team] = null;
+					forgetSocket(socket.id);
+					socket.leave("phones");
+					hostSocket?.emit("phone:leave", {
+						team,
+						left: true
+					});
+					return respond({ ok: true });
+				}
+				case "pause":
+					allowed = running && pause === void 0;
+					break;
+				case "resume":
+					allowed = running && pause !== void 0 && pause.reason === "menu";
+					break;
+				case "restart":
+					allowed = running || phase === "results";
+					break;
+				case "lobby":
+					allowed = phase !== null && phase !== "lobby";
+					break;
+				case "cpu": {
+					const otherSeat = seats[other];
+					allowed = phase !== null && phase !== "lobby" && !cpuHoldsSeat(other) && (otherSeat === null || otherSeat.socketId === null);
+					if (allowed) {
+						if (otherSeat !== null) seats[other] = null;
+						cpuClaimAt[other] = Date.now();
+					}
+					break;
+				}
+			}
+			if (!allowed) return respond({
+				ok: false,
+				reason: "not_now"
+			});
+			hostSocket?.emit("phone:menu", {
+				team,
+				action: msg.action
+			});
+			respond({ ok: true });
+		});
 		socket.on("select", (raw) => {
 			const team = socketToTeam.get(socket.id);
 			if (!team || !isActiveTurn(team)) return;
@@ -57194,7 +57801,7 @@ function createGameServer(options = {}) {
 			if (!team || !isActiveTurn(team)) return;
 			if (!allowAim(socket.id, Date.now())) return;
 			const msg = parseAim(raw);
-			if (!msg) return;
+			if (!msg || !aimAllowed(team, msg.soldierId, msg.angleDeg)) return;
 			hostSocket?.emit("phone:aim", {
 				team,
 				soldierId: msg.soldierId,
@@ -57213,13 +57820,38 @@ function createGameServer(options = {}) {
 			if (!team || !isActiveTurn(team)) return;
 			if (firedThisTurn) return;
 			const msg = parseFire(raw);
-			if (!msg) return;
+			if (!msg || !aimAllowed(team, msg.soldierId, msg.angleDeg)) return;
 			firedThisTurn = true;
 			hostSocket?.emit("phone:fire", {
 				team,
 				soldierId: msg.soldierId,
 				angleDeg: msg.angleDeg,
 				power: msg.power
+			});
+		});
+		socket.on("charge", (raw) => {
+			const team = socketToTeam.get(socket.id);
+			if (!team || !isActiveTurn(team)) return;
+			if (!allowAim(socket.id, Date.now())) return;
+			const msg = parseCharge(raw);
+			if (!msg || !jumpAllowed(team, msg.soldierId)) return;
+			hostSocket?.emit("phone:charge", {
+				team,
+				soldierId: msg.soldierId,
+				height: msg.height
+			});
+		});
+		socket.on("jump", (raw) => {
+			const team = socketToTeam.get(socket.id);
+			if (!team || !isActiveTurn(team)) return;
+			if (jumpedThisTurn) return;
+			const msg = parseJump(raw);
+			if (!msg || !jumpAllowed(team, msg.soldierId)) return;
+			jumpedThisTurn = true;
+			hostSocket?.emit("phone:jump", {
+				team,
+				soldierId: msg.soldierId,
+				height: msg.height
 			});
 		});
 		socket.on("rematch", (raw) => {
@@ -57232,6 +57864,7 @@ function createGameServer(options = {}) {
 			aimTimestamps.delete(socket.id);
 			cpuTimestamps.delete(socket.id);
 			setupTimestamps.delete(socket.id);
+			menuTimestamps.delete(socket.id);
 			if (socket === hostSocket) hostSocket = null;
 			const team = socketToTeam.get(socket.id);
 			if (team) {
@@ -57266,6 +57899,7 @@ function createGameServer(options = {}) {
 		httpServer,
 		io,
 		room,
+		stats,
 		getPort,
 		getLanUrl,
 		start,
@@ -57278,6 +57912,7 @@ if ((process.argv[1] ? resolve(process.argv[1]) : "") === import.meta.filename) 
 		console.log(`Tower Tumble server listening on port ${port} (room ${server.room})`);
 		console.log(`  Phone (LAN): ${server.getLanUrl()}`);
 		console.log(`  Host (PC):   http://localhost:${port}/host`);
+		console.log(`  Stats file:  ${server.stats.file}`);
 	});
 	const shutdown = () => {
 		server.close().finally(() => process.exit(0));
@@ -57286,4 +57921,4 @@ if ((process.argv[1] ? resolve(process.argv[1]) : "") === import.meta.filename) 
 	process.on("SIGTERM", shutdown);
 	process.on("SIGINT", shutdown);
 }
-export { createGameServer };
+export { createGameServer, finishedMatch };
