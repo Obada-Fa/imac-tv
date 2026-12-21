@@ -56642,11 +56642,12 @@ function angleMinFor(role) {
 	return role === "jumper" ? -90 : -30;
 }
 /**
-* The turn's Jumper is off the ground. 'rise': going up (no input yet). 'air': at the top, the air window is open
-* until endsAt (epoch ms; a pause moves it), one aim/fire stroke fires. 'fall': coming back down (shot fired or the
-* window ran out). endsAt is 0 outside 'air'. ms: the window time that was left when endsAt was set (JUMP_WINDOW_MS when
-* it opens, less after a pause); a phone counts ms down from when it got the state, so a skewed phone clock can't
-* shorten the 2 s window.
+* The turn's Jumper is off the ground. 'rise': going up. 'air': at the top. 'fall': coming back down (shot fired or
+* the window ran out). The air window is open from the takeoff (during 'rise' and 'air') until endsAt (epoch ms; a
+* pause moves it), JUMP_WINDOW_MS after he reaches the top; one aim/fire stroke fires. endsAt is 0 when no window is
+* open ('fall', or after the shot). ms: the window time that was left when endsAt was set (the rise + JUMP_WINDOW_MS
+* when it opens, less after a pause; at most JUMP_WINDOW_MAX_MS); a phone counts ms down from when it got the state, so
+* a skewed phone clock can't shorten the window.
 */
 var JUMP_STAGES = [
 	"rise",
@@ -56814,7 +56815,7 @@ function parseJumpView(x) {
 	if (!isCleanNonEmptyString(x.soldierId, 64)) return null;
 	if (typeof x.stage !== "string" || !JUMP_STAGES.includes(x.stage)) return null;
 	if (typeof x.endsAt !== "number" || !Number.isFinite(x.endsAt) || x.endsAt < 0) return null;
-	if (typeof x.ms !== "number" || !Number.isFinite(x.ms) || x.ms < 0 || x.ms > 2e3) return null;
+	if (typeof x.ms !== "number" || !Number.isFinite(x.ms) || x.ms < 0 || x.ms > 8e3) return null;
 	return {
 		soldierId: x.soldierId,
 		stage: x.stage,
@@ -57360,7 +57361,7 @@ function viewOf(p) {
 	};
 }
 // server/index.ts
-var VERSION = "0.1.0+ca79925";
+var VERSION = "0.1.0+24885db";
 var DEFAULT_PORT = 8090;
 var AIM_MAX_PER_SECOND = 30;
 var CPU_MAX_PER_SECOND = 5;
@@ -57549,13 +57550,14 @@ function createGameServer(options = {}) {
 	}
 	/**
 	* aim / fire: the soldier must be the team's own, the angle inside his role's range, and the Jumper aims only in
-	* the air (his air window, per the last state); while he is in the air nobody else aims.
+	* the air, while his air window is open per the last state (from the takeoff: 'rise' or 'air' with an endsAt);
+	* while he is in the air nobody else aims.
 	*/
 	function aimAllowed(team, soldierId, angleDeg) {
 		const s = soldierOf(team, soldierId);
 		if (!s || !s.alive || angleDeg < angleMinFor(s.role)) return false;
 		const jump = lastState?.jump;
-		if (jump) return jump.soldierId === soldierId && jump.stage === "air";
+		if (jump) return jump.soldierId === soldierId && (jump.stage === "rise" || jump.stage === "air") && jump.endsAt > 0;
 		return s.role !== "jumper";
 	}
 	/** charge / jump: the team's own living Jumper who may fire this turn, while nobody is in the air. */
