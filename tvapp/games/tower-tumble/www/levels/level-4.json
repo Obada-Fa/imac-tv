@@ -1,7 +1,7 @@
 {
  "version": 1,
  "name": "level-4",
- "status": "Sky Bridges: wide-balcony towers flanking a two-tier central sky-bridge topped with precarious stone boulders on wooden stilts",
+ "status": "Sky Bridges: wide-balcony towers; a stone-and-wood pylon in the middle carries two breakable bridges each side (a low plank bridge on a pier, a high wood-and-stone span on a post), stopping short of the towers",
  "grid": {
   "cell_px": 64,
   "reference_resolution": [
@@ -377,130 +377,238 @@
  },
  "center_blocks": [
   {
-   "id": "br_lo_l",
-   "x": 12,
+   "id": "pylon_base",
+   "x": 14.0,
    "y": 0,
-   "w": 0.75,
-   "h": 3,
-   "material": "wood",
-   "kind": "pillar"
-  },
-  {
-   "id": "br_lo_r",
-   "x": 17.25,
-   "y": 0,
-   "w": 0.75,
-   "h": 3,
-   "material": "wood",
-   "kind": "pillar"
-  },
-  {
-   "id": "br_lo_deck",
-   "x": 12,
-   "y": 3,
-   "w": 6,
-   "h": 0.75,
-   "material": "wood",
-   "kind": "floor"
-  },
-  {
-   "id": "br_up_l",
-   "x": 12.25,
-   "y": 3.75,
-   "w": 0.75,
-   "h": 2.75,
-   "material": "wood",
-   "kind": "pillar"
-  },
-  {
-   "id": "br_win_l",
-   "x": 13,
-   "y": 3.75,
-   "w": 0.5,
-   "h": 1.5,
-   "material": "glass",
-   "kind": "window"
-  },
-  {
-   "id": "br_win_r",
-   "x": 16.5,
-   "y": 3.75,
-   "w": 0.5,
-   "h": 1.5,
-   "material": "glass",
-   "kind": "window"
-  },
-  {
-   "id": "br_up_r",
-   "x": 17,
-   "y": 3.75,
-   "w": 0.75,
-   "h": 2.75,
-   "material": "wood",
-   "kind": "pillar"
-  },
-  {
-   "id": "br_up_deck",
-   "x": 12,
-   "y": 6.5,
-   "w": 6,
-   "h": 0.75,
+   "w": 2.0,
+   "h": 2.88,
    "material": "stone",
-   "kind": "floor"
-  },
-  {
-   "id": "br_stilt_l",
-   "x": 12.75,
-   "y": 7.25,
-   "w": 0.75,
-   "h": 1.5,
-   "material": "wood",
    "kind": "pillar"
   },
   {
-   "id": "br_stilt_c",
-   "x": 14.625,
-   "y": 7.25,
-   "w": 0.75,
-   "h": 1.5,
-   "material": "wood",
-   "kind": "pillar"
-  },
-  {
-   "id": "br_stilt_r",
-   "x": 16.5,
-   "y": 7.25,
-   "w": 0.75,
-   "h": 1.5,
-   "material": "wood",
-   "kind": "pillar"
-  },
-  {
-   "id": "br_boulder_l",
-   "x": 12.5,
-   "y": 8.75,
-   "w": 1.25,
-   "h": 1.25,
-   "material": "stone",
-   "kind": "block"
-  },
-  {
-   "id": "br_boulder_c",
+   "id": "pylon_mid",
    "x": 14.25,
-   "y": 8.75,
+   "y": 2.88,
    "w": 1.5,
-   "h": 1.5,
+   "h": 2.7,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "pylon_cap",
+   "x": 13.5,
+   "y": 5.58,
+   "w": 3.0,
+   "h": 0.4,
+   "material": "stone",
+   "kind": "floor"
+  },
+  {
+   "id": "pylon_crown",
+   "x": 14.4,
+   "y": 5.98,
+   "w": 1.2,
+   "h": 1.2,
    "material": "stone",
    "kind": "block"
   },
   {
-   "id": "br_boulder_r",
-   "x": 16.25,
-   "y": 8.75,
-   "w": 1.25,
-   "h": 1.25,
+   "id": "br_l_pier",
+   "x": 12.3,
+   "y": 0,
+   "w": 0.5,
+   "h": 6.0,
    "material": "stone",
-   "kind": "block"
+   "kind": "pillar"
+  },
+  {
+   "id": "br_r_pier",
+   "x": 17.2,
+   "y": 0,
+   "w": 0.5,
+   "h": 6.0,
+   "material": "stone",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_l_plank_a",
+   "x": 12.8,
+   "y": 2.9,
+   "w": 0.75,
+   "h": 0.35,
+   "material": "wood",
+   "kind": "floor"
+  },
+  {
+   "id": "br_r_plank_a",
+   "x": 16.45,
+   "y": 2.9,
+   "w": 0.75,
+   "h": 0.35,
+   "material": "wood",
+   "kind": "floor"
+  },
+  {
+   "id": "br_l_plank_b",
+   "x": 13.55,
+   "y": 2.9,
+   "w": 0.68,
+   "h": 0.35,
+   "material": "wood",
+   "kind": "floor"
+  },
+  {
+   "id": "br_r_plank_b",
+   "x": 15.77,
+   "y": 2.9,
+   "w": 0.68,
+   "h": 0.35,
+   "material": "wood",
+   "kind": "floor"
+  },
+  {
+   "id": "br_l_lo_post_a",
+   "x": 12.9,
+   "y": 3.25,
+   "w": 0.2,
+   "h": 0.6,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_r_lo_post_a",
+   "x": 16.9,
+   "y": 3.25,
+   "w": 0.2,
+   "h": 0.6,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_l_lo_post_b",
+   "x": 13.9,
+   "y": 3.25,
+   "w": 0.2,
+   "h": 0.6,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_r_lo_post_b",
+   "x": 15.9,
+   "y": 3.25,
+   "w": 0.2,
+   "h": 0.6,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_l_lo_rail",
+   "x": 12.9,
+   "y": 3.85,
+   "w": 1.2,
+   "h": 0.18,
+   "material": "wood",
+   "kind": "floor"
+  },
+  {
+   "id": "br_r_lo_rail",
+   "x": 15.9,
+   "y": 3.85,
+   "w": 1.2,
+   "h": 0.18,
+   "material": "wood",
+   "kind": "floor"
+  },
+  {
+   "id": "br_l_span_a",
+   "x": 11.5,
+   "y": 6.0,
+   "w": 1.75,
+   "h": 0.4,
+   "material": "wood",
+   "kind": "floor"
+  },
+  {
+   "id": "br_r_span_a",
+   "x": 16.75,
+   "y": 6.0,
+   "w": 1.75,
+   "h": 0.4,
+   "material": "wood",
+   "kind": "floor"
+  },
+  {
+   "id": "br_l_span_b",
+   "x": 13.25,
+   "y": 6.0,
+   "w": 1.13,
+   "h": 0.4,
+   "material": "stone",
+   "kind": "floor"
+  },
+  {
+   "id": "br_r_span_b",
+   "x": 15.62,
+   "y": 6.0,
+   "w": 1.13,
+   "h": 0.4,
+   "material": "stone",
+   "kind": "floor"
+  },
+  {
+   "id": "br_l_hi_post_a",
+   "x": 11.6,
+   "y": 6.4,
+   "w": 0.2,
+   "h": 0.6,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_r_hi_post_a",
+   "x": 18.2,
+   "y": 6.4,
+   "w": 0.2,
+   "h": 0.6,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_l_hi_post_b",
+   "x": 14.05,
+   "y": 6.4,
+   "w": 0.2,
+   "h": 0.6,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_r_hi_post_b",
+   "x": 15.75,
+   "y": 6.4,
+   "w": 0.2,
+   "h": 0.6,
+   "material": "wood",
+   "kind": "pillar"
+  },
+  {
+   "id": "br_l_hi_rail",
+   "x": 11.6,
+   "y": 7.0,
+   "w": 2.65,
+   "h": 0.18,
+   "material": "wood",
+   "kind": "floor"
+  },
+  {
+   "id": "br_r_hi_rail",
+   "x": 15.75,
+   "y": 7.0,
+   "w": 2.65,
+   "h": 0.18,
+   "material": "wood",
+   "kind": "floor"
   }
  ]
 }

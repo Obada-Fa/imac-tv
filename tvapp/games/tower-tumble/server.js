@@ -57409,7 +57409,7 @@ function viewOf(p) {
 	};
 }
 // server/index.ts
-var VERSION = "0.1.0+3772d55";
+var VERSION = "0.1.0+1b8689f";
 var DEFAULT_PORT = 8090;
 var AIM_MAX_PER_SECOND = 30;
 var CPU_MAX_PER_SECOND = 5;

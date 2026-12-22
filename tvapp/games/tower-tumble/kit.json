@@ -1,7 +1,7 @@
 {
   "id": "tower-tumble",
   "name": "Tower Tumble",
-  "version": "0.1.0+3772d55",
+  "version": "0.1.0+1b8689f",
   "minNode": "22.12.0",
   "start": [
     "server.js"
