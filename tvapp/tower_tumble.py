@@ -202,7 +202,13 @@ def detect_lan_ip():
     return None
 
 
-def find_browser_cmd(url, data_dir, which=shutil.which):
+def which_browser(name):
+    """shutil.which, plus ~/.local/bin: a browser installed for one user lives there, but the systemd user
+    service that starts the game doesn't have that folder on its PATH."""
+    return shutil.which(name) or shutil.which(name, path=str(Path.home() / ".local/bin"))
+
+
+def find_browser_cmd(url, data_dir, which=which_browser):
     """Build a fullscreen kiosk Chromium/Brave command for the game host page."""
     profile = Path(data_dir) / "games" / "browser-profile"
     flags = [

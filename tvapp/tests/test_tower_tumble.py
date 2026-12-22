@@ -269,6 +269,18 @@ class BrowserCommandTests(unittest.TestCase):
         self.assertIn("--kiosk", cmd)
         self.assertTrue(any(a.startswith("--user-data-dir=") for a in cmd))
 
+    def test_finds_a_browser_in_the_users_local_bin_without_it_on_path(self):
+        with tempfile.TemporaryDirectory() as home:
+            brave = Path(home) / ".local/bin/brave-browser"
+            brave.parent.mkdir(parents=True)
+            brave.write_text("#!/bin/sh\n")
+            brave.chmod(0o755)
+            with mock.patch.dict(os.environ, {"HOME": home, "PATH": str(Path(home) / "empty")}):
+                self.assertEqual(tower_tumble.find_browser_cmd("http://127.0.0.1:1/", home)[0], str(brave))
+                brave.unlink()
+                with self.assertRaisesRegex(RuntimeError, "No browser installed"):
+                    tower_tumble.find_browser_cmd("http://127.0.0.1:1/", home)
+
 
 class FirewallHelperTests(unittest.TestCase):
     def test_firewall_helper_and_check_include_8090(self):
