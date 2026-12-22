@@ -87,12 +87,13 @@ Run the automated installer script:
 ```
 
 This single command will:
-1. Install all necessary system APT packages (`python3-gi`, `gir1.2-gtk-3.0`, `wmctrl`, `xdotool`, `mpv`, Noto and Inter fonts, etc.; Inter is downloaded if the distro lacks it).
+1. Install the missing system APT packages, asking for your password if it has to (the list is `MANIFEST` in `tvapp/deps.py`).
 2. Set up **VacuumTube** via Flathub / Flatpak.
 3. Install **stremio-service** (official `.deb` from GitHub releases, Flatpak `com.stremio.Service` as fallback) and enable `imactv-engine.service`, which runs the bundled `server.js` headless. Use `--skip-engine` to skip, or `--engine-url URL` to use an existing Stremio server (see below).
-4. Configure `tvremote.service` as a systemd user service (auto-starts on boot).
-5. Configure desktop autostart so **TV Home** launches automatically on login.
-6. Set up passwordless permissions for power off and desktop restart.
+4. Install what else is missing for your user only, without a password: Node.js, yt-dlp, the music receiver, Streamlink, the Inter font, and Brave from Flathub for Tower Tumble when the PC has no Chromium-type browser (about 0.8 GB to download the first time, 2.5 GB on disk). A browser you already have is used as it is. The TV repeats this check after every update and once a day; see [what the TV needs](tvapp/README.md#what-the-tv-needs).
+5. Configure `tvremote.service` as a systemd user service (auto-starts on boot).
+6. Configure desktop autostart so **TV Home** launches automatically on login.
+7. Set up passwordless permissions for power off and desktop restart.
 
 ### Using an existing Stremio server
 
@@ -191,11 +192,15 @@ Run the installer on the TV to add the receiver dependencies. If the iPhone can'
 ├── scripts/
 │   ├── install-apps.sh         # Installs VacuumTube via Flatpak
 │   ├── install-engine.sh       # stremio-service + imactv-engine.service
+│   ├── install-music-cast.sh   # Node.js, yt-dlp and the music receiver
+│   ├── install-streamlink.sh   # Streamlink for Twitch
+│   ├── install-inter.sh        # Inter font
 │   ├── install-deb-apps.sh     # Downloads & installs native .deb packages
 │   └── build-vacuumtube.sh     # Builds VacuumTube from source (electron-builder)
 ├── tvapp/
 │   ├── server.py               # TV Controller HTTP server & X11 input injector
 │   ├── home.py                 # Fullscreen GTK3 TV Home interface
+│   ├── deps.py                 # What the TV needs on the PC: the list, the check and the installs
 │   ├── media/                  # Add-on client, source ranking, subtitles, engine, mpv launcher
 │   ├── feed_sync.py            # Legacy recommendations syncer
 │   ├── web/                    # Mobile web remote UI (HTML, CSS, JS)

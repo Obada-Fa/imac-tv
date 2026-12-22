@@ -2,12 +2,15 @@
 # Music casting ("Nexus TV" in the YouTube / YouTube Music cast menu, sound only): Node.js 20.10+, yt-dlp and
 # the receiver's npm packages. No sudo needed: missing pieces go under ~/.local/share/imactv.
 # Never fatal: without these the TV works as before, just without music casting.
+# NODE_MIN (default 20.10): tvapp/deps.py asks for what Tower Tumble needs.
 # env: MUSIC_DIR (default tvapp/music_cast next to this script), IMACTV_LOCAL (default ~/.local/share/imactv)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
+. "$HERE/install-lib.sh"
 MUSIC_DIR=${MUSIC_DIR:-$HERE/../tvapp/music_cast}
 LOCAL=${IMACTV_LOCAL:-$HOME/.local/share/imactv}
-NODE_LINE=${NODE_LINE:-v22}            # an LTS line; a Node 20.10+ already on the system is used as is
+NODE_LINE=${NODE_LINE:-v22}            # an LTS line; a Node of NODE_MIN+ already on the system is used as is
+NODE_MIN=${NODE_MIN:-20.10}
 warn() { printf '\033[1;33m%s\033[0m\n' "$*"; }
 ok() { printf '\033[0;32m✓ %s\033[0m\n' "$*"; }
 
@@ -16,7 +19,7 @@ node_ok() {
   local v; v=$("$1" --version 2>/dev/null | sed -n 's/^v\([0-9]*\)\.\([0-9]*\).*/\1 \2/p')
   [ -n "$v" ] || return 1
   set -- $v
-  [ "$1" -gt 20 ] || { [ "$1" -eq 20 ] && [ "$2" -ge 10 ]; }
+  [ "$1" -gt "${NODE_MIN%.*}" ] || { [ "$1" -eq "${NODE_MIN%.*}" ] && [ "$2" -ge "${NODE_MIN#*.}" ]; }
 }
 
 # ---- Node.js 20.10+ with npm
@@ -34,7 +37,7 @@ elif [ "$(uname -m)" = x86_64 ]; then
   if [ -n "$NAME" ] && curl -fsSL --max-time 600 -o "$TMP/$NAME" "$BASE/$NAME" \
      && (cd "$TMP" && grep " $NAME\$" SUMS | sha256sum -c --status) \
      && tar -xJf "$TMP/$NAME" -C "$TMP"; then
-    rm -rf "$LOCAL/node" && mkdir -p "$LOCAL" && mv "$TMP/${NAME%.tar.xz}" "$LOCAL/node"
+    swap_dir "$TMP/${NAME%.tar.xz}" "$LOCAL/node"
     NODE=$LOCAL/node/bin/node; NPM=$LOCAL/node/bin/npm
   else
     warn "Could not download Node.js; music casting stays off."
@@ -56,7 +59,7 @@ elif [ "$(uname -m)" = x86_64 ]; then
   if curl -fsSL --max-time 600 -o "$TMP/yt-dlp_linux" "$REL/yt-dlp_linux" \
      && curl -fsSL --max-time 30 -o "$TMP/SUMS" "$REL/SHA2-256SUMS" \
      && (cd "$TMP" && grep ' yt-dlp_linux$' SUMS | sha256sum -c --status); then
-    mkdir -p "$LOCAL/bin" && install -m 755 "$TMP/yt-dlp_linux" "$YTDLP"
+    mkdir -p "$LOCAL/bin" && install -m 755 "$TMP/yt-dlp_linux" "$YTDLP.new" && mv "$YTDLP.new" "$YTDLP"
   else
     warn "Could not download yt-dlp; casting uses any yt-dlp already installed."
   fi
@@ -66,12 +69,18 @@ fi
 
 # ---- the receiver's packages (exact versions from package-lock.json, no install scripts)
 if [ -n "$NODE" ] && [ -n "$NPM" ] && [ -f "$MUSIC_DIR/package-lock.json" ]; then
-  if (cd "$MUSIC_DIR" && PATH="$(dirname "$NODE"):$PATH" "$NPM" ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error) \
-     && (cd "$MUSIC_DIR" && "$NODE" -e "import('./receiver.mjs').then(() => process.exit(0), (e) => { console.error(e.message); process.exit(1); })"); then
+  # npm ci empties node_modules first, so it works in build/ (ignored by git) and the result is swapped in.
+  STAGE=$MUSIC_DIR/build
+  if rm -rf "$STAGE" && mkdir -p "$STAGE" && cp "$MUSIC_DIR"/package.json "$MUSIC_DIR"/package-lock.json "$MUSIC_DIR"/*.mjs "$STAGE/" \
+     && (cd "$STAGE" && PATH="$(dirname "$NODE"):$PATH" "$NPM" ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error) \
+     && (cd "$STAGE" && "$NODE" -e "import('./receiver.mjs').then(() => process.exit(0), (e) => { console.error(e.message); process.exit(1); })") \
+     && swap_dir "$STAGE/node_modules" "$MUSIC_DIR/node_modules" "$STAGE/node_modules.old"; then
     ok "Music casting ready: cast to \"Nexus TV\" from the YouTube Music app"
   else
-    warn "npm could not install the music receiver; music casting stays off."
+    warn "npm could not install the music receiver; the version already here (if any) stays."
   fi
+  # Only a swap that stopped halfway leaves this: then it is the copy to go back to.
+  [ -d "$STAGE/node_modules.old" ] || rm -rf "$STAGE"
 fi
 command -v mpv >/dev/null || warn "mpv is missing (sudo apt install mpv); music casting needs it."
 exit 0

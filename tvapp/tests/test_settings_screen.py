@@ -142,6 +142,8 @@ class CategoryNavigationTest(unittest.TestCase):
         with mock.patch.object(screen, 'apply_setting') as action:
             screen.update_install.press()
             action.assert_called_once_with('update_install', {})
+        screen.update_system_status({'deps': {'text': 'Missing: UxPlay (AirPlay)'}})
+        self.assertEqual(screen.deps_status.get_text(), 'Missing: UxPlay (AirPlay)')
         screen.update_system_status({'updates': {'message': 'Restarting…', 'busy': True}})
         self.assertFalse(screen.update_check.get_sensitive())
         self.assertFalse(screen.update_install.get_sensitive())

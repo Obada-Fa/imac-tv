@@ -102,107 +102,42 @@ printf "${BLUE}${BOLD}[1/4] Installing system dependencies via apt...${NC}\n"
 if [ "$SKIP_APT" = true ]; then
   printf "${YELLOW}Skipping system apt dependencies (--skip-apt).${NC}\n"
 else
-  APT_PKGS=(
-    python3
-    git
-    libnotify-bin
-    python3-gi
-    gir1.2-gtk-3.0
-    gir1.2-gdkpixbuf-2.0
-    python3-qrcode
-    python3-pil
-    wmctrl
-    xdotool
-    x11-utils
-    libx11-6
-    libxtst6
-    pulseaudio-utils
-    curl
-    flatpak
-    unzip
-    mpv
-    ffmpeg
-    libheif-examples
-    libheif-plugin-libde265
-    uxplay
-    avahi-daemon
-    gstreamer1.0-tools
-    gir1.2-gstreamer-1.0
-    gstreamer1.0-plugins-base
-    gstreamer1.0-plugins-good
-    gstreamer1.0-plugins-bad
-    gstreamer1.0-libav
-    fonts-noto-core
-    fonts-noto-ui-core
-    fonts-inter
-    streamlink
-  )
-  # Optional packages: install when the distro has them, otherwise carry on.
-  OPTIONAL_PKGS=(uxplay libheif-examples libheif-plugin-libde265 fonts-noto-core fonts-noto-ui-core fonts-inter streamlink)
-  REQUIRED_PKGS=()
-  for pkg in "${APT_PKGS[@]}"; do
-    if [[ " ${OPTIONAL_PKGS[*]} " == *" $pkg "* ]]; then
-      apt-cache show "$pkg" &>/dev/null || continue
-    fi
-    REQUIRED_PKGS+=("$pkg")
-  done
-  APT_PKGS=("${REQUIRED_PKGS[@]}")
-
+  # The list of what the TV needs is MANIFEST in tvapp/deps.py; it prints the packages this PC lacks.
+  SUDO=""; CAN_APT=true
+  if [ "$EUID" -ne 0 ]; then SUDO="sudo"; fi
   MISSING_PKGS=()
-  for pkg in "${APT_PKGS[@]}"; do
-    if ! dpkg -s "$pkg" &>/dev/null; then
-      MISSING_PKGS+=("$pkg")
-    fi
-  done
-
+  if [ -x /usr/bin/python3 ]; then
+    # Package names have no spaces: one array item per word.
+    # shellcheck disable=SC2207
+    MISSING_PKGS=($(/usr/bin/python3 "$APP_DIR/deps.py" --apt))
+  else
+    MISSING_PKGS=(python3)
+  fi
   if [ ${#MISSING_PKGS[@]} -gt 0 ]; then
-    printf "Installing missing packages: %s\n" "${MISSING_PKGS[*]}"
-    if [ "$EUID" -ne 0 ]; then
-      if sudo -n true 2>/dev/null; then
-        sudo apt-get update && sudo apt-get install -y "${MISSING_PKGS[@]}"
+    if [ "$EUID" -ne 0 ] && ! sudo -n true 2>/dev/null; then
+      if [ -t 0 ]; then
+        printf "Nexus TV needs your password to install: %s\n" "${MISSING_PKGS[*]}"
+        sudo -v || CAN_APT=false
       else
-        printf "${YELLOW}sudo requires a password; skipping apt package installation.${NC}\n"
+        CAN_APT=false
+      fi
+    fi
+    if [ "$CAN_APT" = true ]; then
+      $SUDO apt-get update || printf "${YELLOW}apt-get update failed; using the package lists already here.${NC}\n"
+      [ -x /usr/bin/python3 ] || $SUDO apt-get install -y python3
+      # Now that the lists are current: leave out optional packages this release doesn't have.
+      # shellcheck disable=SC2207
+      MISSING_PKGS=($(/usr/bin/python3 "$APP_DIR/deps.py" --apt --available))
+      if [ ${#MISSING_PKGS[@]} -gt 0 ]; then
+        printf "Installing missing packages: %s\n" "${MISSING_PKGS[*]}"
+        $SUDO apt-get install -y "${MISSING_PKGS[@]}"
       fi
     else
-      apt-get update && apt-get install -y "${MISSING_PKGS[@]}"
+      printf "${YELLOW}sudo needs a password; skipped these packages: %s${NC}\n" "${MISSING_PKGS[*]}"
     fi
   else
     printf "${GREEN}✓ All system packages are already installed.${NC}\n"
   fi
-fi
-
-# Twitch (ad-free) needs a recent streamlink: Twitch changes its ad handling often and older distro
-# packages stop filtering ads. Use pip --user when apt's is missing or older than 6.
-streamlink_major() {
-  local bin
-  bin="$(command -v streamlink || true)"
-  [ -n "$bin" ] || bin="$HOME/.local/bin/streamlink"
-  [ -x "$bin" ] || { echo 0; return; }
-  "$bin" --version 2>/dev/null | sed -n 's/^streamlink *\([0-9]*\).*/\1/p' | head -1
-}
-if [ "$(streamlink_major)" -lt 6 ] 2>/dev/null || [ -z "$(streamlink_major)" ]; then
-  printf "Installing a current streamlink for Twitch via pip...\n"
-  python3 -m pip install --user --upgrade streamlink 2>/dev/null \
-    || python3 -m pip install --user --upgrade --break-system-packages streamlink 2>/dev/null \
-    || true
-fi
-# No pip (Zorin and Ubuntu ship without it) and no sudo for apt: use streamlink's official AppImage instead.
-# It is extracted rather than run directly, so it doesn't need FUSE.
-if [ "$(streamlink_major)" -lt 6 ] 2>/dev/null || [ -z "$(streamlink_major)" ]; then
-  printf "Installing streamlink for Twitch from its AppImage...\n"
-  SL_DIR="$HOME/.local/share/imactv/streamlink"
-  SL_URL="$(curl -fsSL --max-time 20 https://api.github.com/repos/streamlink/streamlink-appimage/releases/latest 2>/dev/null \
-    | grep -o '"browser_download_url": *"[^"]*/streamlink-[^"+]*x86_64\.AppImage"' | sed 's/.*"\(https[^"]*\)"/\1/' | head -1)"
-  SL_TMP="$(mktemp -d)"
-  if [ "$(uname -m)" = x86_64 ] && [ -n "$SL_URL" ] && curl -fsSL --max-time 300 -o "$SL_TMP/streamlink.AppImage" "$SL_URL" \
-     && chmod +x "$SL_TMP/streamlink.AppImage" && (cd "$SL_TMP" && ./streamlink.AppImage --appimage-extract >/dev/null); then
-    rm -rf "$SL_DIR" && mkdir -p "$(dirname "$SL_DIR")" "$HOME/.local/bin" && mv "$SL_TMP/squashfs-root" "$SL_DIR"
-    ln -sf "$SL_DIR/AppRun" "$HOME/.local/bin/streamlink"
-  fi
-  rm -rf "$SL_TMP"
-  [ -n "$(streamlink_major)" ] && [ "$(streamlink_major)" -ge 6 ] 2>/dev/null \
-    && printf "${GREEN}✓ streamlink $(streamlink_major) installed.${NC}\n" \
-    || printf "${YELLOW}Could not install streamlink; Twitch won't play. Try: sudo apt install streamlink${NC}\n"
 fi
 
 # 2. TV Applications (VacuumTube) and streaming engine
@@ -218,39 +153,20 @@ else
   bash "$ROOT_DIR/scripts/install-apps.sh"
 fi
 
-# Inter font fallback when fonts-inter is not packaged
-if ! fc-list 2>/dev/null | grep -qi 'Inter'; then
-  FONT_DIR="$HOME/.local/share/fonts/Inter"
-  TMP_FONT="$(mktemp -d)"
-  URL="$(curl -fsSL https://api.github.com/repos/rsms/inter/releases/latest \
-    | grep -o 'https://[^"]*Inter-[0-9.]*\.zip' | head -1 || true)"
-  if [ -n "$URL" ] && curl -fsSL "$URL" -o "$TMP_FONT/inter.zip" && command -v unzip &>/dev/null; then
-    mkdir -p "$FONT_DIR"
-    unzip -qo "$TMP_FONT/inter.zip" 'extras/ttf/*.ttf' 'Inter*.ttf' -d "$FONT_DIR" 2>/dev/null || true
-    fc-cache -f "$FONT_DIR" || true
-  else
-    printf "${YELLOW}Inter font not installed; TV Home will fall back to system fonts.${NC}\n"
-  fi
-  rm -rf "$TMP_FONT"
-fi
-
 if [ "$SKIP_ENGINE" = true ]; then
   printf "${YELLOW}Skipping streaming engine (--skip-engine).${NC}\n"
 else
   bash "$ROOT_DIR/scripts/install-engine.sh" ${ENGINE_URL:+"$ENGINE_URL"}
 fi
 
-# Music casting: "Nexus TV" in the YouTube Music cast menu, sound only (Node.js, yt-dlp, receiver packages)
-bash "$ROOT_DIR/scripts/install-music-cast.sh" || printf "${YELLOW}Music casting setup failed; the TV works without it.${NC}\n"
-# Tower Tumble kit: plain JS with no npm install; only verify Node meets minNode when a kit is present.
-if [ -f "$APP_DIR/games/tower-tumble/kit.json" ]; then
-  TT_ERR="$(mktemp "${TMPDIR:-/tmp}/imactv-tt-check.XXXXXX")"
-  if ! python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import tower_tumble; k = tower_tumble.load_kit(); tower_tumble.pick_node(k["min_node_tuple"])' "$APP_DIR" 2>"$TT_ERR"; then
-    printf "${YELLOW}Warning: Tower Tumble kit is present, but its Node.js requirement is not met:${NC}\n"
-    sed 's/^/  /' "$TT_ERR" || true
-  fi
-  rm -f "$TT_ERR"
-fi
+# Everything else that needs no password: fonts, Node.js, yt-dlp, the music receiver, Streamlink, and a browser for
+# Tower Tumble if there is none (a big download the first time). The TV repeats this check by itself after updates.
+SKIPS=""
+if [ "$SKIP_APPS" = true ]; then SKIPS="vacuumtube"; fi
+if [ "$SKIP_ENGINE" = true ]; then SKIPS="$SKIPS,engine"; fi
+printf "\n${BLUE}Checking the other programs the TV needs...${NC}\n"
+/usr/bin/python3 "$APP_DIR/deps.py" --run --retry --skips "$SKIPS" \
+  || printf "${YELLOW}The check failed; the TV tries again by itself.${NC}\n"
 mkdir -p "$HOME/.local/bin" && ln -sf "$ROOT_DIR/scripts/pair-code.sh" "$HOME/.local/bin/nexus-tv-pair"
 ln -sf "$ROOT_DIR/scripts/cast.sh" "$HOME/.local/bin/nexus-tv-cast"
 # 3. Sudo Privileges for TV Power Off / Desktop Session Restart

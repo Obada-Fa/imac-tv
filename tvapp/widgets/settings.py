@@ -1361,6 +1361,8 @@ class SettingsScreen(Screen):
         self.update_install = self.button('Update now', 'Installs the update and restarts the TV app; playback stops', False,
                                           ('update_install',), lambda: self.apply_setting('update_install', {}))
         self.grid([self.update_check, self.update_install])
+        self.section('Programs the TV needs')
+        self.deps_status = self.note('', top=0)
         self.section('Maintenance')
         for title, sub, action in [('Restart current app', 'Close and reopen what is playing', 'restart_app'),
                                    ('Recover TV Home', 'Bring the TV back to this screen', 'recover'),
@@ -1382,6 +1384,7 @@ class SettingsScreen(Screen):
         self.update_status.set_text(updates.get('message', 'Waiting for the controller…'))
         self.update_check.set_sensitive(bool(updates) and not updates.get('busy'))
         self.update_install.set_sensitive(bool(updates.get('can_update')) and not updates.get('busy'))
+        self.deps_status.set_text((state.get('deps') or {}).get('text', 'Waiting for the controller…'))
         self.system_status.set_text('Controller %s  ·  CPU %s  ·  GPU %s' % (
             'connected' if state else 'unavailable',
             str(state.get('temperature') or '–') + '°C', str(state.get('gpu_temperature') or '–') + '°C'))

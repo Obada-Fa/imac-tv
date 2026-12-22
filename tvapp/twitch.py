@@ -235,7 +235,8 @@ def _supports_disable_ads(binary):
 
 
 def streamlink_path():
-    return shutil.which("streamlink") or shutil.which("streamlink", path=os.path.expanduser("~/.local/bin"))
+    """Ours in ~/.local/bin first: it is only there when the distro's was missing or too old (deps.py looks the same way)."""
+    return shutil.which("streamlink", path=os.path.expanduser("~/.local/bin")) or shutil.which("streamlink")
 
 
 def streamlink_argv(login, *, mpv_argv, binary=None, disable_ads=None):

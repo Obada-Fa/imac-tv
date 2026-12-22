@@ -263,8 +263,16 @@ class HomeAndGamesIntegrationTests(unittest.TestCase):
 
 
 class BrowserCommandTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.data = tmp.name
+        patch = mock.patch.dict(os.environ, {"HOME": tmp.name})      # a snap's profile goes under the home folder
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_kiosk_command_avoids_login_keyring(self):
-        cmd = tower_tumble.find_browser_cmd("http://127.0.0.1:1/", "/tmp/x", which=lambda n: "/usr/bin/" + n)
+        cmd = tower_tumble.find_browser_cmd("http://127.0.0.1:1/", self.data, which=lambda n: "/usr/bin/" + n)
         self.assertIn("--password-store=basic", cmd)
         self.assertIn("--kiosk", cmd)
         self.assertTrue(any(a.startswith("--user-data-dir=") for a in cmd))
@@ -279,7 +287,42 @@ class BrowserCommandTests(unittest.TestCase):
                 self.assertEqual(tower_tumble.find_browser_cmd("http://127.0.0.1:1/", home)[0], str(brave))
                 brave.unlink()
                 with self.assertRaisesRegex(RuntimeError, "No browser installed"):
-                    tower_tumble.find_browser_cmd("http://127.0.0.1:1/", home)
+                    tower_tumble.find_browser_cmd("http://127.0.0.1:1/", home, flatpak=lambda _: None)
+
+    def test_flatpak_browser_gets_its_profile_folder_and_window_class(self):
+        with tempfile.TemporaryDirectory() as data:
+            cmd = tower_tumble.find_browser_cmd("http://127.0.0.1:1/", data, which=lambda n: None,
+                                                flatpak=lambda a: "user" if a == "com.brave.Browser" else None)
+            profile = Path(data) / "games/browser-profile"
+            self.assertEqual(cmd[:4], ["flatpak", "run", "--filesystem=%s" % profile, "com.brave.Browser"])
+            self.assertIn("--user-data-dir=%s" % profile, cmd)
+            self.assertIn("--class=ImacTvTowerTumble", cmd)
+            self.assertNotIn("--no-sandbox", cmd)
+            state = profile / "Local State"
+            self.assertFalse(json.loads(state.read_text())["brave"]["p3a"]["enabled"])
+            state.write_text("the browser's own")
+            tower_tumble.find_browser_cmd("http://127.0.0.1:1/", data, which=lambda n: None, flatpak=lambda a: "user")
+            self.assertEqual(state.read_text(), "the browser's own")
+
+    def test_browser_order_native_then_flatpak_then_snap(self):
+        snap = {"chromium": "/snap/bin/chromium"}.get
+        self.assertEqual(tower_tumble.find_browser({"google-chrome": "/usr/bin/google-chrome", **{"chromium": "/snap/bin/chromium"}}.get,
+                                                   lambda a: "user"), ("native", "/usr/bin/google-chrome"))
+        self.assertEqual(tower_tumble.find_browser(snap, lambda a: "system" if "Chromium" in a else None),
+                         ("flatpak", "org.chromium.Chromium"))
+        self.assertEqual(tower_tumble.find_browser(snap, lambda a: None), ("snap", "/snap/bin/chromium"))
+        cmd = tower_tumble.find_browser_cmd("http://127.0.0.1:1/", self.data, which=snap, flatpak=lambda a: None)
+        self.assertIn("--user-data-dir=%s/snap/chromium/common/nexus-tv-tower-tumble" % Path.home(), cmd)
+
+    def test_browser_pids_match_only_the_game_window_class(self):
+        with tempfile.TemporaryDirectory() as proc:
+            for pid, args in (("41", b"brave\0--user-data-dir=/x\0--class=ImacTvTowerTumble\0"),
+                              ("42", b"/app/brave/brave --user-data-dir=/x --class=ImacTvTowerTumble --kiosk"),
+                              ("43", b"brave\0--user-data-dir=/x\0--class=ImacTvBrave\0"),
+                              ("44", b"grep\0--class=ImacTvTowerTumble\0")):
+                (Path(proc) / pid).mkdir()
+                (Path(proc) / pid / "cmdline").write_bytes(args)
+            self.assertEqual(sorted(tower_tumble.browser_pids(Path(proc))), [41, 42])
 
 
 class FirewallHelperTests(unittest.TestCase):

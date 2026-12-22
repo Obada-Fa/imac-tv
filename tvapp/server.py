@@ -12,6 +12,7 @@ import secrets
 import shutil
 import signal
 import socket
+import contextlib
 import struct
 import re
 import subprocess
@@ -32,6 +33,7 @@ if str(BASE) not in sys.path:
 import settings_model
 import updater
 import apps
+import deps
 import backgrounds
 import wallpapers
 import browser
@@ -499,6 +501,8 @@ class Controller:
         self.action_lock = threading.RLock()
         self.settings_lock = threading.Lock()
         self.updater = updater.Updater(BASE.parent, DATA, running="")   # Home shows an available update on its island
+        self.deps = deps.Keeper(DATA, lambda text: self._ui_request("notice", text=text, secs=12), self._deps_installed,
+                                enabled=not os.environ.get("IMACTV_DATA_DIR") and os.environ.get("IMACTV_DEPS") != "0")
         self.modes = wallpapers.Modes(DATA)
         self.retro = self.modes.library("retro")
         threading.Thread(target=self.modes.seed, daemon=True).start()
@@ -815,6 +819,7 @@ class Controller:
         while True:
             time.sleep(2)
             self.updater.tick()
+            self._deps_tick()
             self.sharing.ensure_airplay()
             if time.monotonic() - self._yt_check_at >= 60:
                 self._yt_check_at = time.monotonic()
@@ -839,6 +844,19 @@ class Controller:
                     threading.Thread(target=self._show_home, daemon=True).start()
                 if self.app == "home" and not window_for("home") and not self.home_lock.locked():
                     threading.Thread(target=self._show_home, daemon=True).start()
+
+    def _deps_tick(self):
+        try:
+            self.deps.tick(busy=lambda: self.app != "home" or self.phase != "ready" or playback()["active"] or bool(music_cast.now(DATA)),
+                           home=lambda: bool(window_for("home")))
+        except Exception:
+            LOG.exception("Dependency check failed")
+
+    def _deps_installed(self, ids):
+        """The background check installed these: start using them."""
+        apps.refresh()
+        if {"node", "yt-dlp", "music"} & set(ids) and MUSIC.status()["enabled"]:
+            MUSIC.restart()
 
     def _show_home(self):
         if not self.home_lock.acquire(blocking=False):
@@ -886,11 +904,9 @@ class Controller:
                 if sig is None:
                     command(["wmctrl", "-i", "-c", win["id"]], check=False)
                 else:
-                    try:
-                        if int(win["pid"]) > 1:
-                            os.kill(int(win["pid"]), sig)
-                    except (ValueError, ProcessLookupError, PermissionError):
-                        pass
+                    for pid in tower_tumble.browser_pids():
+                        with contextlib.suppress(ProcessLookupError, PermissionError):
+                            os.kill(pid, sig)
                 deadline = time.monotonic() + wait
                 while time.monotonic() < deadline and window_for(tower_tumble.GAME_ID):
                     time.sleep(0.15)
@@ -901,6 +917,8 @@ class Controller:
 
     def _launch_tower_tumble(self, generation, leaving=None):
         try:
+            if not tower_tumble.find_browser() and self.deps.want_browser():
+                raise RuntimeError("Getting a browser for Tower Tumble. The TV says when it is ready.")
             win = window_for(tower_tumble.GAME_ID)
             if self.tower_tumble.running() and win:
                 with self.lock:
@@ -2279,7 +2297,7 @@ class Controller:
                 "gui": gui, "volume": percent, "muted": muted,
                 "audio_warning": self.audio_warning,
                 "old_link_active": bool(self.legacy_secret),
-                "updates": self.updater.status(),
+                "updates": self.updater.status(), "deps": self.deps.view(),
                 "torbox": {"configured": bool(media_config.read_key())},
                 "arabic": media_arabic.status_public(),
                 "playback": player, "remote": self.remote_state(), "youtube_now": yt_now,

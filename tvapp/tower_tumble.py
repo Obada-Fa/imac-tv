@@ -20,6 +20,8 @@ import time
 import urllib.error
 import urllib.request
 
+import deps
+
 LOG = logging.getLogger("imactv.tower_tumble")
 
 GAME_ID = "tower-tumble"
@@ -208,10 +210,38 @@ def which_browser(name):
     return shutil.which(name) or shutil.which(name, path=str(Path.home() / ".local/bin"))
 
 
-def find_browser_cmd(url, data_dir, which=which_browser):
+NATIVE_BROWSERS = ("brave-browser", "brave-browser-stable", "brave", "chromium", "chromium-browser", "google-chrome")
+FLATPAK_BROWSERS = (deps.BRAVE, "org.chromium.Chromium", "com.google.Chrome")
+
+
+def find_browser(which=which_browser, flatpak=deps.flatpak_app):
+    """("native", path), ("flatpak", app id) or ("snap", path) of the browser to show the game in, or None."""
+    found = [path for path in map(which, NATIVE_BROWSERS) if path]
+    for path in found:
+        if "/snap/" not in path:
+            return "native", path
+    for app_id in FLATPAK_BROWSERS:
+        if flatpak(app_id):
+            return "flatpak", app_id
+    return ("snap", found[0]) if found else None
+
+
+def find_browser_cmd(url, data_dir, which=which_browser, flatpak=deps.flatpak_app):
     """Build a fullscreen kiosk Chromium/Brave command for the game host page."""
+    browser = find_browser(which, flatpak)
+    if not browser:
+        raise RuntimeError("No browser installed to display Tower Tumble")
+    kind, target = browser
     profile = Path(data_dir) / "games" / "browser-profile"
-    flags = [
+    start = [target]
+    if kind == "flatpak":
+        # Its sandbox hides the home folder: let it reach this one profile, nothing else.
+        start = ["flatpak", "run", f"--filesystem={profile}", target]
+    elif kind == "snap":        # a snap can't open hidden folders, but this one is its own
+        profile = Path.home() / "snap" / Path(target).name / "common" / "nexus-tv-tower-tumble"
+    _new_profile(profile)
+    return [
+        *start,
         f"--user-data-dir={profile}",
         "--kiosk",
         f"--app={url}",
@@ -224,15 +254,30 @@ def find_browser_cmd(url, data_dir, which=which_browser):
         # under auto-login and would pop an unlock dialog the phone remote can't type into.
         "--password-store=basic",
     ]
-    for name in ("brave-browser", "brave-browser-stable", "brave", "chromium", "chromium-browser", "google-chrome"):
-        found = which(name)
-        if found and "/snap/" not in found:
-            return [found, *flags]
-    for name in ("chromium", "chromium-browser", "brave-browser", "google-chrome"):
-        found = which(name)
-        if found:
-            return [found, *flags]
-    raise RuntimeError("No browser installed to display Tower Tumble")
+
+
+def _new_profile(profile):
+    """Answer Brave's analytics question (no) before its first start: its bar would lie over the game, out of the
+    phone remote's reach. Other browsers ignore it; a profile that exists is left alone."""
+    try:
+        if not (profile / "Local State").exists():
+            profile.mkdir(parents=True, exist_ok=True)
+            (profile / "Local State").write_text('{"brave": {"p3a": {"enabled": false, "notice_acknowledged": true}}}')
+    except OSError as exc:
+        LOG.warning("Could not prepare the browser profile: %s", exc)
+
+
+def browser_pids(proc=Path("/proc")):
+    """The game browser's processes, found by our window class on their command line (Chromium may rewrite that with
+    spaces). A Flatpak browser's window names a pid from inside its sandbox, which outside is some other process."""
+    ours, found = re.compile(rb"--user-data-dir=.*[\0 ]--class=%s(?:[\0 ]|$)" % WM_CLASS.encode(), re.S), []
+    for path in proc.glob("[0-9]*/cmdline"):
+        try:
+            if ours.search(path.read_bytes()) and path.stat().st_uid == os.getuid():
+                found.append(int(path.parent.name))
+        except OSError:
+            pass
+    return found
 
 
 def wait_health(port, health_path="/health", timeout=HEALTH_TIMEOUT, proc=None, poll=0.15):

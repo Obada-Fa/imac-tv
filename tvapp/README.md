@@ -58,8 +58,8 @@ One click downloads and validates the code, fast-forwards main, runs
 `tvapp/deploy/install.sh` to refresh the controller service and Home autostart,
 then restarts the TV app. Playback stops and the remote reconnects automatically.
 Settings, pairing and playback history remain in `~/.local/share/imactv`.
-This updates the TV app; system packages, VacuumTube and the streaming engine
-are managed by the full installer separately.
+A minute after the restart the TV checks that the PC has everything the new
+version needs; see [what the TV needs](#what-the-tv-needs).
 
 Updates require a Git checkout on `main`, Git access to `origin`, and a running
 user systemd session. Local edits, untracked files, local commits outside
@@ -67,6 +67,30 @@ origin/main, or rewritten remote history block installation with an explanation;
 the updater never resets, stashes, pushes, or discards local work. If offline,
 the check reports the connection problem and can be retried. It never installs
 an update without a click. Only the local TV and paired phones can trigger it.
+
+### What the TV needs
+
+`MANIFEST` in `tvapp/deps.py` is the one list of programs, packages and libraries.
+`install.sh`, the TV's own check and `tests/test_deps.py` all use it; the test fails
+when the code starts a program the list doesn't have.
+
+The check runs a minute after every start and then once a day, detached from the
+app (`imactv-deps`, a low-priority `systemd-run --user` unit). It waits until
+nothing plays, and holds its downloads when something starts.
+
+- **Installed without asking**, for this user only: Node.js, yt-dlp, the music
+  receiver's packages, Streamlink, the Inter font, the streaming engine,
+  VacuumTube, and Brave from Flathub if there is no browser for Tower Tumble.
+  Every download is checked (Flathub's signature or a SHA-256) and swapped in only
+  when it is complete. Brave is updated every three days if the TV installed it; a
+  browser of your own is never touched.
+- **Needs your password**: the TV shows a notice once, and **Settings → System →
+  Programs the TV needs** keeps the exact `sudo apt install …` to run. The check
+  itself never uses sudo.
+
+What it did is in `~/.local/share/imactv/deps.log`. Run it by hand with
+`/usr/bin/python3 tvapp/deps.py --run --retry`; `IMACTV_DEPS=0` in the service's
+environment turns the TV's own check off.
 
 To enable this feature on an existing iMac installation, pull this version once
 and redeploy from the repository directory:
