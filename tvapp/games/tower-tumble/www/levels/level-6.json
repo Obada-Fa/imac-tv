@@ -1,7 +1,7 @@
 {
  "version": 1,
  "name": "level-6",
- "status": "TNT Factory: Angry Birds-style powder-keg arena with sneaky TNT crates tucked inside each tower and a 3-tier central explosive scaffolding",
+ "status": "TNT Factory: Angry Birds-style powder-keg arena; each tower carries two TNT kegs on its roof, far apart so they don't chain, on steel core columns (#25, 2026-12-22), and a 3-tier central explosive scaffolding",
  "grid": {
   "cell_px": 64,
   "reference_resolution": [
@@ -51,7 +51,7 @@
  },
  "tower": {
   "width": 10,
-  "height": 9,
+  "height": 10,
   "floors": 3,
   "blocks": [
    {
@@ -64,11 +64,11 @@
     "kind": "wall"
    },
    {
-    "id": "f1_tnt",
-    "x": 3.5,
-    "y": 0,
+    "id": "roof_tnt_back",
+    "x": 0.5,
+    "y": 9,
     "w": 1,
-    "h": 1.5,
+    "h": 1,
     "material": "wood",
     "kind": "tnt"
    },
@@ -78,7 +78,7 @@
     "y": 0,
     "w": 1,
     "h": 2,
-    "material": "wood",
+    "material": "steel",
     "kind": "pillar"
    },
    {
@@ -132,7 +132,7 @@
     "y": 3,
     "w": 1,
     "h": 1,
-    "material": "stone",
+    "material": "steel",
     "kind": "pillar"
    },
    {
@@ -141,13 +141,13 @@
     "y": 4,
     "w": 1,
     "h": 1,
-    "material": "wood",
+    "material": "steel",
     "kind": "pillar"
    },
    {
-    "id": "f2_tnt",
-    "x": 6,
-    "y": 3,
+    "id": "roof_tnt_front",
+    "x": 8.25,
+    "y": 9,
     "w": 1,
     "h": 1,
     "material": "wood",
@@ -195,7 +195,7 @@
     "y": 6,
     "w": 1,
     "h": 2,
-    "material": "wood",
+    "material": "steel",
     "kind": "pillar"
    },
    {
