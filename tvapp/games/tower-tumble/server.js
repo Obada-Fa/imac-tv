@@ -57093,15 +57093,6 @@ function parsePublicState(x) {
 		if (!pv) return null;
 		place = pv;
 	}
-	let hidden;
-	if (x.hidden !== void 0) {
-		if (!isRecord$1(x.hidden) || !isBoundedNum(x.hidden.p1, 0, 16) || !isBoundedNum(x.hidden.p2, 0, 16)) return null;
-		if (!Number.isInteger(x.hidden.p1) || !Number.isInteger(x.hidden.p2)) return null;
-		hidden = {
-			p1: x.hidden.p1,
-			p2: x.hidden.p2
-		};
-	}
 	return {
 		v: 3,
 		phase: x.phase,
@@ -57117,8 +57108,7 @@ function parsePublicState(x) {
 		...pause ? { pause } : {},
 		...jump ? { jump } : {},
 		...chaos ? { chaos } : {},
-		...place ? { place } : {},
-		...hidden ? { hidden } : {}
+		...place ? { place } : {}
 	};
 }
 // server/lan.ts
@@ -57540,7 +57530,7 @@ function viewOf(p) {
 	};
 }
 // server/index.ts
-var VERSION = "0.1.0+fbe04f2";
+var VERSION = "0.1.0+667f86e";
 var DEFAULT_PORT = 8090;
 var AIM_MAX_PER_SECOND = 30;
 var CPU_MAX_PER_SECOND = 5;
