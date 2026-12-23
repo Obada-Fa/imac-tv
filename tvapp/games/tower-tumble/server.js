@@ -56661,6 +56661,11 @@ var JUMP_STAGES = [
 	"air",
 	"fall"
 ];
+/**
+* Lunchbox toys (#33). Both sides get the same random toy each match and may use it once, with any soldier who can
+* fire, instead of his own weapon (the same slingshot stroke). left: who still has it.
+*/
+var TOYS = ["plunger", "chicken"];
 var MATERIAL_CODES = [
 	"w",
 	"s",
@@ -56810,6 +56815,13 @@ function isTwist(x) {
 function isChaosTwist(x) {
 	return typeof x === "string" && CHAOS_TWISTS.includes(x);
 }
+function isToy(x) {
+	return typeof x === "string" && TOYS.includes(x);
+}
+/** The optional toy flag on select / aim / fire: absent or exactly true. */
+function isToyFlag(x) {
+	return x === void 0 || x === true;
+}
 function isMenuAction(x) {
 	return typeof x === "string" && MENU_ACTIONS.includes(x);
 }
@@ -56858,7 +56870,11 @@ function parseReady(x) {
 function parseSelect(x) {
 	if (!isRecord$1(x)) return null;
 	if (!isCleanNonEmptyString(x.soldierId, 64)) return null;
-	return { soldierId: x.soldierId };
+	if (!isToyFlag(x.toy)) return null;
+	return {
+		soldierId: x.soldierId,
+		...x.toy ? { toy: true } : {}
+	};
 }
 function parseAim(x) {
 	if (!isRecord$1(x)) return null;
@@ -56868,10 +56884,12 @@ function parseAim(x) {
 	if (angleDeg < -90 || angleDeg > 90) return null;
 	if (typeof power !== "number" || !Number.isInteger(power)) return null;
 	if (power < 0 || power > 100) return null;
+	if (!isToyFlag(x.toy)) return null;
 	return {
 		soldierId: x.soldierId,
 		angleDeg,
-		power
+		power,
+		...x.toy ? { toy: true } : {}
 	};
 }
 function parseCharge(x) {
@@ -57025,7 +57043,7 @@ function parsePlayerView(x) {
 }
 function parsePublicState(x) {
 	if (!isRecord$1(x)) return null;
-	if (x.v !== 3) return null;
+	if (x.v !== 4) return null;
 	if (!isPhase(x.phase)) return null;
 	if (!isCleanNonEmptyString(x.room, 32)) return null;
 	if (!Array.isArray(x.players)) return null;
@@ -57093,8 +57111,20 @@ function parsePublicState(x) {
 		if (!pv) return null;
 		place = pv;
 	}
+	let lunch;
+	if (x.lunch !== void 0) {
+		const l = x.lunch;
+		if (!isRecord$1(l) || !isToy(l.toy) || !isRecord$1(l.left) || typeof l.left.p1 !== "boolean" || typeof l.left.p2 !== "boolean") return null;
+		lunch = {
+			toy: l.toy,
+			left: {
+				p1: l.left.p1,
+				p2: l.left.p2
+			}
+		};
+	}
 	return {
-		v: 3,
+		v: 4,
 		phase: x.phase,
 		room: x.room,
 		players,
@@ -57108,7 +57138,8 @@ function parsePublicState(x) {
 		...pause ? { pause } : {},
 		...jump ? { jump } : {},
 		...chaos ? { chaos } : {},
-		...place ? { place } : {}
+		...place ? { place } : {},
+		...lunch ? { lunch } : {}
 	};
 }
 // server/lan.ts
@@ -57530,7 +57561,7 @@ function viewOf(p) {
 	};
 }
 // server/index.ts
-var VERSION = "0.1.0+667f86e";
+var VERSION = "0.1.0+1be2d70";
 var DEFAULT_PORT = 8090;
 var AIM_MAX_PER_SECOND = 30;
 var CPU_MAX_PER_SECOND = 5;
@@ -57734,8 +57765,9 @@ function createGameServer(options = {}) {
 	* the air, while his air window is open per the last state (from the takeoff: 'rise' or 'air' with an endsAt);
 	* while he is in the air nobody else aims.
 	*/
-	function aimAllowed(team, soldierId, angleDeg) {
+	function aimAllowed(team, soldierId, angleDeg, toy) {
 		const s = soldierOf(team, soldierId);
+		if (toy) return !!s && s.alive && angleDeg >= -30 && !lastState?.jump && lastState?.lunch?.left[team] === true;
 		if (!s || !s.alive || angleDeg < angleMinFor(s.role)) return false;
 		const jump = lastState?.jump;
 		if (jump) return jump.soldierId === soldierId && (jump.stage === "rise" || jump.stage === "air") && jump.endsAt > 0;
@@ -58087,7 +58119,8 @@ function createGameServer(options = {}) {
 			if (!msg) return;
 			hostSocket?.emit("phone:select", {
 				team,
-				soldierId: msg.soldierId
+				soldierId: msg.soldierId,
+				...msg.toy ? { toy: true } : {}
 			});
 		});
 		socket.on("aim", (raw) => {
@@ -58095,12 +58128,13 @@ function createGameServer(options = {}) {
 			if (!team || !isActiveTurn(team)) return;
 			if (!allowAim(socket.id, now())) return;
 			const msg = parseAim(raw);
-			if (!msg || !aimAllowed(team, msg.soldierId, msg.angleDeg)) return;
+			if (!msg || !aimAllowed(team, msg.soldierId, msg.angleDeg, msg.toy)) return;
 			hostSocket?.emit("phone:aim", {
 				team,
 				soldierId: msg.soldierId,
 				angleDeg: msg.angleDeg,
-				power: msg.power
+				power: msg.power,
+				...msg.toy ? { toy: true } : {}
 			});
 		});
 		socket.on("cancel", (raw) => {
@@ -58114,13 +58148,14 @@ function createGameServer(options = {}) {
 			if (!team || !isActiveTurn(team)) return;
 			if (firedThisTurn) return;
 			const msg = parseFire(raw);
-			if (!msg || !aimAllowed(team, msg.soldierId, msg.angleDeg)) return;
+			if (!msg || !aimAllowed(team, msg.soldierId, msg.angleDeg, msg.toy)) return;
 			firedThisTurn = true;
 			hostSocket?.emit("phone:fire", {
 				team,
 				soldierId: msg.soldierId,
 				angleDeg: msg.angleDeg,
-				power: msg.power
+				power: msg.power,
+				...msg.toy ? { toy: true } : {}
 			});
 		});
 		socket.on("charge", (raw) => {
