@@ -184,6 +184,17 @@ The first supported file appears as soon as it finishes transferring. Use Previo
 
 Run the installer on the TV to add the receiver dependencies. If the iPhone can't see Nexus TV, check that Avahi is running, both devices are on the same LAN, and the firewall allows AirPlay. Use Settings → Connections → Show on TV → Restart AirPlay to restart the receiver. The Android receiver uses the existing paired remote connection.
 
+## Nexus Play updates
+
+The copy of Nexus Play in `tvapp/games/nexus-play/` is kept level with `main` of [nexusplay](https://github.com/Obada-Fa/nexusplay) by the GitHub Actions workflow **Nexus Play kit** (`.github/workflows/nexus-play-kit.yml`). About every 15 minutes it compares the commit in `kit.json` with that `main`. If it differs, it tests and builds the package, starts it once, and commits it here as `Nexus Play <version>`. If any step fails, `main` stays as it was. The TV then offers the new version with **Update now**, as for its own updates.
+
+- **Start it by hand:** Actions → Nexus Play kit → Run workflow, or `gh workflow run nexus-play-kit.yml`.
+- **Stop it:** Actions → Nexus Play kit → ··· → Disable workflow, or `gh workflow disable nexus-play-kit.yml` (`enable` starts it again).
+- **A bad package:** disable the workflow first, then revert its commit; otherwise the next run brings the package back. Enable it again once nexusplay's `main` is fixed.
+- GitHub may start scheduled runs late, and switches schedules off in a public repository after 60 days without activity. Enable the workflow again if that happens.
+
+---
+
 ## Project Structure
 
 ```

@@ -1,0 +1,128 @@
+# Keeps tvapp/games/nexus-play/ level with main of Obada-Fa/nexusplay. See "Nexus Play updates" in README.md.
+name: Nexus Play kit
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: nexus-play-kit
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      needed: ${{ steps.compare.outputs.needed }}
+      sha: ${{ steps.compare.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            tvapp/games/nexus-play
+      - id: compare
+        run: |
+          set -euo pipefail
+          sha=$(git ls-remote https://github.com/Obada-Fa/nexusplay.git refs/heads/main | cut -f1)
+          [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "Could not read main of Nexus Play"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          python3 scripts/nexus_play_kit.py needed "$sha" | tee -a "$GITHUB_OUTPUT"
+
+  # Runs Nexus Play's code, so it can only read.
+  build:
+    needs: check
+    if: needs.check.outputs.needed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      NEXUS_SHA: ${{ needs.check.outputs.sha }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Obada-Fa/nexusplay
+          ref: ${{ needs.check.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm test
+      - run: npm run kit
+      - name: Check the version
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version kit/nexus-play/kit.json)
+          [[ $version =~ ^[0-9A-Za-z.-]+\+([0-9a-f]{4,40})$ && $NEXUS_SHA == "${BASH_REMATCH[1]}"* ]] ||
+            { echo "The kit's version does not name the commit it was built from"; exit 1; }
+      - name: Start the kit once
+        working-directory: kit/nexus-play
+        run: |
+          set -euo pipefail
+          node server.js &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for path in /health /host; do
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 \
+              --retry 20 --retry-delay 1 --retry-connrefused "http://127.0.0.1:8091$path")
+            [[ $code == 200 ]] || { echo "$path answered $code"; exit 1; }
+          done
+          kill -0 "$server"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nexus-play-kit
+          path: kit/nexus-play/
+          if-no-files-found: error
+          retention-days: 1
+
+  # Can write, so it only runs this repository's own code; the built kit is checked as data.
+  commit:
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nexus-play-kit
+          path: ${{ runner.temp }}/nexus-play-kit
+      - name: Commit and push
+        env:
+          NEXUS_SHA: ${{ needs.check.outputs.sha }}
+          KIT: ${{ runner.temp }}/nexus-play-kit
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            python3 scripts/nexus_play_kit.py replace "$KIT" "$NEXUS_SHA"
+            if git diff --cached --quiet; then
+              echo "Nothing to change"
+              exit 0
+            fi
+            version=$(jq -r .version tvapp/games/nexus-play/kit.json)
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit --quiet -m "Nexus Play $version"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "Push refused (attempt $attempt): taking the newer main"
+            git fetch --quiet origin main
+            git reset --quiet --hard FETCH_HEAD
+          done
+          echo "Could not push after 3 attempts"
+          exit 1
