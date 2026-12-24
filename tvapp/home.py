@@ -22,7 +22,6 @@ import screens  # noqa: E402
 from screens import (local_api, cmd, text_label, cover_pixbuf, grid_move, fresh_request,  # noqa: E402,F401
                      BrowseScreen, AnimeScreen, SearchScreen, TwitchScreen, DetailsScreen, SourcesScreen,
                      BufferingOverlay, AppsScreen, ShortcutsScreen, CalculatorScreen, SystemScreen, BACK_KEYS as _BACK, ARROWS)
-from snake import GamesScreen  # noqa: E402
 
 BACK_KEYS = tuple(_BACK) + ("Back",)    # GDK names the XF86Back keysym "Back"
 MENU_KEYS = ("Menu", "m", "M")          # the remote's Menu key (the phone sends "Menu"); "m" on a keyboard
@@ -181,7 +180,6 @@ class Home(Gtk.Window):
         self.ui_mtime = None
         self.ui_at = 0.0                        # monotonic time the last ui request was handled
         self.viz_written = (None, 0.0)          # last viz.json payload and when it was written
-        self.game_written = (None, 0.0)         # last game.json payload and when it was written
         self.tick_n = 0
         self.tops = {}
         self.back = []
@@ -313,7 +311,7 @@ class Home(Gtk.Window):
         self.last_qr_text = ""
         self.trigger_network_refresh()
         self.push(self.top_screen("home"))
-        if top in ("movies", "series", "anime", "games", "search", "settings", "apps"):
+        if top in ("movies", "series", "anime", "search", "settings", "apps"):
             self.push(self.top_screen(top))
         self.set_default_size(w, h)               # after the old, larger screens are gone (they'd clamp it)
         self.resize(w, h)
@@ -452,7 +450,6 @@ class Home(Gtk.Window):
         if name not in self.tops:
             self.tops[name] = {"home": AmbientHomeScreen, "search": SearchScreen, "settings": SettingsScreen, "twitch": TwitchScreen, "apps": AppsScreen, "shortcuts": ShortcutsScreen,
                                "calculator": CalculatorScreen, "system": SystemScreen,
-                               "games": GamesScreen,
                                "movies": lambda s: BrowseScreen(s, "movie"),
                                "series": lambda s: BrowseScreen(s, "series"),
                                "anime": AnimeScreen}[name](self)
@@ -506,7 +503,6 @@ class Home(Gtk.Window):
             b.set_current((name == "home" and len(self.back) == 1) or
                           (len(self.back) > 1 and self.back[1].sname == name))
         screen.on_enter(returning)
-        self.write_game_state()
         GLib.idle_add(self.focus_screen, screen)
 
     def open_search(self, scope=None):
@@ -896,7 +892,7 @@ class Home(Gtk.Window):
         elif name in ("calculator", "system", "shortcuts"):
             if getattr(self.current(), "sname", None) != name:
                 self.push(self.top_screen(name))
-        elif name in ("home", "movies", "series", "anime", "games", "settings", "twitch", "apps"):
+        elif name in ("home", "movies", "series", "anime", "settings", "twitch", "apps"):
             self.goto_top(name)
         else:
             return
@@ -913,24 +909,6 @@ class Home(Gtk.Window):
             return
         self.viz_written = (state, now)
         path = DATA / "viz.json"
-        try:
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(state))
-            os.replace(tmp, path)
-        except OSError:
-            pass
-
-    # ---- game.json: tells the controller (and so the phone) when a TV game screen is active
-    def write_game_state(self, force=False):
-        cur = self.current()
-        active = getattr(cur, "sname", None) == "games" and getattr(cur, "active", False)
-        state = {"active": active, "name": "snake" if active else None}
-        now = time.monotonic()
-        last, at = self.game_written
-        if not force and state == last and not (state["active"] and now - at >= 5):
-            return
-        self.game_written = (state, now)
-        path = DATA / "game.json"
         try:
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps(state))

@@ -144,7 +144,8 @@ limitations, and prompt for implementing Retro settings are in
 
 ## Party games
 
-**Games** holds Snake and Nexus Play. Tower Tumble is started from Nexus Play's menu; it has no tile of its own. Both are
+One tile, **Nexus Play**, opens the whole console. Tower Tumble is started from Nexus Play's menu; it has no tile of its
+own. A saved or old "Games" shortcut opens Nexus Play. Both games are
 kits in `games/<id>/` (`kit.json`, one `server.js`, `www/`), run with Node.js on their own ports (Tower Tumble 8090, Nexus
 Play 8091). The TV shows Nexus Play in a full-screen browser and runs Tower Tumble's server beside it; its page is framed
 by Nexus Play and phones connect to 8090 directly. If that server can't run, Nexus Play goes on without Tower Tumble.

@@ -23,9 +23,10 @@ import browser
 
 MAX_FAVORITES = 8
 SCAN_SECONDS = 60
-DEFAULT_FAVORITES = ["movies", "series", "anime", "youtube", "twitch", "games", "nexus-play"]
+DEFAULT_FAVORITES = ["movies", "series", "anime", "youtube", "twitch", "nexus-play"]
 # Tiles that are gone and what stands for them now: saved pins and requests from older pages follow.
-REPLACED = {"tower-tumble": "nexus-play"}     # Tower Tumble is started from Nexus Play's menu
+# Tower Tumble is started from Nexus Play's menu; "games" was the screen with the TV's own Snake.
+REPLACED = {"tower-tumble": "nexus-play", "games": "nexus-play"}
 FULL_ERROR = "Home is full: remove a favorite first"
 ICON_SIZE = 256
 
@@ -34,7 +35,6 @@ BUILTINS = [
     ("series", "Series", "screen"),
     ("anime", "Anime", "screen"),
     ("twitch", "Twitch", "screen"),
-    ("games", "Games", "screen"),
     ("nexus-play", "Nexus Play", "game"),
     ("youtube", "YouTube", "app"),
     ("discord", "Discord", "app"),
@@ -255,8 +255,6 @@ def _stored_favorites():
         # set_favorite records "anime_offered", so taking it off sticks.
         if not home.get("anime_offered") and "series" in out and "anime" not in out and len(out) < MAX_FAVORITES:
             out.insert(out.index("series") + 1, "anime")
-        if not home.get("games_offered") and "series" in out and "games" not in out and len(out) < MAX_FAVORITES:
-            out.append("games")
         # The party games' one offer (the key is from when the tile was Tower Tumble's).
         if not home.get("tower_tumble_offered") and "series" in out and "nexus-play" not in out and len(out) < MAX_FAVORITES:
             out.append("nexus-play")
@@ -438,7 +436,7 @@ def set_favorite(app_id, favorite):
         if app_id not in stored:
             return list_apps()
         new = [f for f in stored if f != app_id]
-    save_keys(data_dir(), {"favorites": new, "apps_rev": apps_rev() + 1, "anime_offered": True, "games_offered": True,
+    save_keys(data_dir(), {"favorites": new, "apps_rev": apps_rev() + 1, "anime_offered": True,
                            "tower_tumble_offered": True})
     return list_apps()
 

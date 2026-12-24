@@ -2179,23 +2179,10 @@ class Controller:
         mode = data.get("mode") if active and isinstance(data.get("mode"), str) else None
         return {"active": active, "mode": mode}
 
-    def game_state(self, app=None):
-        """Running game state: a party game when its server is up, else Home's game.json (Snake)."""
+    def game_state(self):
+        """The party game whose server is up, else no game."""
         games = getattr(self, "games", None)
-        party = games.status() if games else None
-        if party:
-            return party
-        if (app if app is not None else self.app) != "home":
-            return {"active": False, "name": None}
-        path = DATA / "game.json"
-        try:
-            fresh = time.time() - path.stat().st_mtime <= 15
-        except OSError:
-            fresh = False
-        data = self._read_json(path, {}) if fresh else {}
-        active = isinstance(data, dict) and data.get("active") is True
-        name = data.get("name") if active and isinstance(data.get("name"), str) else None
-        return {"active": active, "name": name}
+        return (games.status() if games else None) or {"active": False, "name": None}
 
     def text_focus(self, app, win, web=None):
         if not win or self.phase != "ready":
@@ -2335,7 +2322,7 @@ class Controller:
                                    (gpu_temp is not None and gpu_temp >= 85),
                 "timer": {"active": bool(deadline), "deadline": deadline},
                 "visualizer": self.visualizer_state(),
-                "game": self.game_state(app),
+                "game": self.game_state(),
                 "music_cast": music_cast.now(DATA),
                 "sharing": sharing,
                 "phone_audio": self.phone_audio(),

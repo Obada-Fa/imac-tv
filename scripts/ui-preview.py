@@ -52,7 +52,6 @@ def main():
         import home
         import homescreen
         import screens
-        import snake
         from widgets import chrome, settings, pairing
         from gi.repository import Gtk, Gdk, GLib
         from media import streams
@@ -199,8 +198,7 @@ def main():
                            sample("desktop:libreoffice-writer", "LibreOffice Writer", favorite=True),
                            sample("desktop:org.videolan.VLC", "VLC media player")]
             for name, cls in (("others", screens.AppsScreen), ("shortcuts", screens.ShortcutsScreen),
-                              ("calculator", screens.CalculatorScreen), ("system", screens.SystemScreen),
-                              ("games", snake.GamesScreen)):
+                              ("calculator", screens.CalculatorScreen), ("system", screens.SystemScreen)):
                 shell = Shell(height)
                 page = cls(shell)
                 shell.page = page

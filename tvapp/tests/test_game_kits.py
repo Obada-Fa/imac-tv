@@ -1,4 +1,4 @@
-"""Two party games as kits: Nexus Play next to Tower Tumble, one at a time (game_kits.py, server.py, snake.py)."""
+"""Two party games as kits: Nexus Play next to Tower Tumble, one at a time (game_kits.py, server.py, apps.py)."""
 import json
 import os
 from pathlib import Path
@@ -18,7 +18,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import apps
 import game_kits
 import server
-import snake
 from test_tower_tumble import _free_port, _write_stub_kit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,8 +57,6 @@ class ShippedKitsTests(unittest.TestCase):
         self.assertEqual((old.wm_class, old.profile, old.keys), ("ImacTvTowerTumble", "browser-profile", False))
 
     def test_every_list_of_games_knows_every_kit(self):
-        brought = {other for kit in game_kits.KITS.values() for other in kit.with_}
-        self.assertEqual(list(snake.PARTY), [g for g in game_kits.KITS if g not in brought])
         script = (ROOT / "web/app.js").read_text(encoding="utf-8")
         icons = script[script.index("const PARTY_ICONS"):script.index("function privateGameUrl")]
         for game, kit in self.kits.items():
@@ -345,6 +342,19 @@ class ControllerTests(unittest.TestCase):
                          ["Right", "Right", "Left", "Return", "Escape", "Down", "Down", "Up", "Return", "Escape"])
         ctl.select.assert_not_called()
 
+    def test_a_running_game_gets_directions_over_xtest_without_xdotool(self):
+        ctl = controller("nexus-play")
+        ctl.games.status.return_value = {"active": True, "name": "nexus-play"}
+        ctl.pointer.key.return_value = True
+        self.assertEqual(self.run_action(ctl, "up", "right", "ok"), [])
+        self.assertEqual(ctl.pointer.key.call_args_list, [mock.call("Up"), mock.call("Right"), mock.call("Return")])
+        self.assertEqual(ctl._focus_target.call_count, 1)      # not on every swipe
+
+    def test_without_a_game_server_there_is_no_game(self):
+        ctl = controller("home")
+        ctl.games.status.return_value = None
+        self.assertEqual(ctl.game_state(), {"active": False, "name": None})
+
     def test_back_in_the_menu_and_home_always_leave(self):
         ctl = controller("nexus-play")
         ctl.select = mock.MagicMock()
@@ -380,31 +390,6 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(ctl.app, "home")
 
 
-class GamesScreenTests(unittest.TestCase):
-    def setUp(self):
-        self.launched = []
-        self.screen = snake.GamesScreen(types.SimpleNamespace(
-            px=int, scale=1.0, sw=1280, sh=720, home_cfg={}, tops={}, write_game_state=lambda force=False: None,
-            open_app_item=lambda item: self.launched.append((item["id"], item["kind"]))))
-        self.screen.on_enter(False)
-        self.addCleanup(self.screen.on_leave)
-
-    def test_one_click_opens_nexus_play(self):
-        self.screen.cards["nexus-play"].clicked()
-        self.assertEqual(self.launched, [("nexus-play", "game")])
-
-    def test_it_is_the_only_tile_and_ok_opens_it(self):
-        self.assertEqual(list(self.screen.cards), ["nexus-play"])
-        for key, selected in (("Right", "nexus-play"), ("Down", "nexus-play"), ("Up", "nexus-play")):
-            self.assertTrue(self.screen.handle_key(key))
-            self.assertEqual(self.screen.selected_game, selected)
-            marked = [g for g, c in self.screen.cards.items() if "game-selected" in c.get_style_context().list_classes()]
-            self.assertEqual(marked, [selected])
-        self.screen.handle_key("Return")
-        self.assertEqual(self.launched, [("nexus-play", "game")])
-        self.assertNotEqual(self.screen.game.state, "playing")
-
-
 class InstalledTvTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -417,7 +402,7 @@ class InstalledTvTests(unittest.TestCase):
 
     def saved(self, favorites, **flags):
         (self.data / "home.json").write_text(json.dumps(dict(
-            {"favorites": favorites, "anime_offered": True, "games_offered": True, "tower_tumble_offered": True}, **flags)))
+            {"favorites": favorites, "anime_offered": True, "tower_tumble_offered": True}, **flags)))
 
     def home(self):
         return [i["id"] for i in apps.home_apps()]
@@ -425,9 +410,9 @@ class InstalledTvTests(unittest.TestCase):
     def test_a_pinned_tower_tumble_becomes_nexus_play_in_its_place(self):
         self.saved(["movies", "tower-tumble", "series"])
         self.assertEqual(self.home(), ["movies", "nexus-play", "series"])
-        apps.set_favorite("games", True)
+        apps.set_favorite("youtube", True)
         self.assertEqual(json.loads((self.data / "home.json").read_text())["favorites"],
-                         ["movies", "nexus-play", "series", "games"])
+                         ["movies", "nexus-play", "series", "youtube"])
 
     def test_no_double_and_it_stays_away_once_unpinned(self):
         for before in (["nexus-play", "series", "tower-tumble"], ["tower-tumble", "series", "nexus-play"]):
@@ -467,6 +452,33 @@ class InstalledTvTests(unittest.TestCase):
         ctl._launch = mock.MagicMock()
         with mock.patch.object(server.threading, "Thread"):
             ctl.select("tower-tumble")
+        self.assertEqual(ctl.app, "nexus-play")
+
+
+    def test_a_pinned_games_tile_becomes_nexus_play(self):
+        for before, after in ((["movies", "games", "series"], ["movies", "nexus-play", "series"]),
+                              (["games", "series", "nexus-play"], ["nexus-play", "series"]),
+                              (["nexus-play", "series", "games"], ["nexus-play", "series"])):
+            self.saved(before, games_offered=True)
+            self.assertEqual(self.home(), after)
+            apps.set_favorite("nexus-play", False)
+            self.assertNotIn("nexus-play", self.home())
+        self.assertNotIn("games", apps.DEFAULT_FAVORITES)
+        for items in (apps.list_apps(), apps.others_apps(), apps.shortcut_candidates()):
+            self.assertNotIn("games", [i["id"] for i in items])
+
+    def test_an_old_games_request_opens_nexus_play(self):
+        ctl = controller("home")
+        ctl.select = mock.MagicMock()
+        ctl.open_app({"id": "games"})
+        ctl.select.assert_called_once_with("nexus-play")
+        ctl._ui_request.assert_not_called()                    # no screen in between
+        ctl = controller("home")
+        ctl._end_playback, ctl._stop_proc, ctl._save_json = mock.MagicMock(), mock.MagicMock(), mock.MagicMock()
+        ctl.selection_path, ctl.youtube_link = self.data / "selection.json", mock.MagicMock()
+        ctl._launch = mock.MagicMock()
+        with mock.patch.object(server.threading, "Thread"):
+            ctl.select("games")
         self.assertEqual(ctl.app, "nexus-play")
 
 

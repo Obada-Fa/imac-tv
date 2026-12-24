@@ -409,12 +409,10 @@
     const discord = Boolean(s.discord) || s.app === 'discord', phoneAudio = s.phone_audio || {};
     const bigpad = discord || desktop;   // desktop apps want the pointer first, like Discord
     const party = s.game && s.game.active && PARTY_ICONS[s.game.name] ? s.game : null;   // Tower Tumble or Nexus Play
-    const inSnake = Boolean(s.game && s.game.active && !party && s.app === 'home');
-    const inGame = inSnake || Boolean(party);
+    const inGame = Boolean(party);
     $('hive').classList.toggle('discord', bigpad && !inGame);
     $('hive').classList.toggle('game-on', inGame);
     $('remote').classList.toggle('game-on', inGame);
-    $('swipepad').hidden = !inSnake;
     $('game-join').hidden = !party;
     $('game-back').hidden = !inGame;
     // Nexus Play has menus of its own: Back opens and closes its pause menu, so leaving is a button of its own.
@@ -1595,50 +1593,6 @@
   pad.addEventListener('pointercancel', e => endTouch(e, true));
   pad.addEventListener('wheel', e => {e.preventDefault(); quiet(e.deltaY > 0 ? 'scrolldown' : 'scrollup', {});}, {passive: false});
 
-  // ---- Snake swipe pad: instant directional swipes on both mobile app WebView and web remote ----
-  const swipepad = $('swipepad');
-  const SWIPE_THRESHOLD = 24;
-  let swipeState = null, flashTimers = {};
-  function flashDir(dir) {
-    const elDir = swipepad.querySelector('.sp-' + dir);
-    if (!elDir) return;
-    elDir.classList.add('lit');
-    clearTimeout(flashTimers[dir]);
-    flashTimers[dir] = setTimeout(() => elDir.classList.remove('lit'), 180);
-  }
-  swipepad.addEventListener('contextmenu', e => e.preventDefault());
-  swipepad.addEventListener('pointerdown', e => {
-    if (!online || swipeState) return;
-    e.preventDefault();
-    try { swipepad.setPointerCapture(e.pointerId); } catch (x) {}
-    swipeState = {id: e.pointerId, x: e.clientX, y: e.clientY, swiped: false, moved: false};
-  });
-  swipepad.addEventListener('pointermove', e => {
-    if (!swipeState || e.pointerId !== swipeState.id) return;
-    e.preventDefault();
-    const dx = e.clientX - swipeState.x, dy = e.clientY - swipeState.y;
-    if (Math.hypot(dx, dy) > 10) swipeState.moved = true;
-    if (Math.abs(dx) < SWIPE_THRESHOLD && Math.abs(dy) < SWIPE_THRESHOLD) return;
-    const dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-    swipeState.x = e.clientX;
-    swipeState.y = e.clientY;
-    swipeState.swiped = true;
-    haptic('press');
-    flashDir(dir);
-    fire(dir, {});
-  });
-  function endSwipe(e, cancelled) {
-    if (!swipeState || e.pointerId !== swipeState.id) return;
-    const wasTap = !cancelled && !swipeState.swiped && !swipeState.moved;
-    swipeState = null;
-    if (wasTap) {
-      haptic('press');
-      fire('ok', {});
-    }
-  }
-  swipepad.addEventListener('pointerup', e => endSwipe(e, false));
-  swipepad.addEventListener('pointercancel', e => endSwipe(e, true));
-
   $('pair-form').onsubmit = async e => {
     e.preventDefault();
     try {
@@ -2814,8 +2768,6 @@
       ico.append(img);
     } else if (a.id === 'calculator') {
       ico.innerHTML = '<svg class="builtin-app-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8 7h8M8 11h2M14 11h2M8 15h2M14 15h2M8 18h2M14 18h2"/></svg>';
-    } else if (a.id === 'games') {
-      ico.innerHTML = '<svg class="builtin-app-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="5"/><path d="M7.5 12h3M9 10.5v3"/><circle cx="15" cy="13" r=".9"/><circle cx="17" cy="11" r=".9"/></svg>';
     } else if (PARTY_ICONS[a.id]) {
       ico.innerHTML = '<svg class="builtin-app-icon" viewBox="0 0 24 24" aria-hidden="true">' + PARTY_ICONS[a.id] + '</svg>';
     } else {

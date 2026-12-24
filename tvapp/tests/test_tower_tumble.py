@@ -15,7 +15,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import apps
 import music_cast
 import server
-import snake
 import game_kits
 
 STUB_SERVER_JS = """

@@ -59,7 +59,6 @@ def sample_apps(count):
         {"id": "series", "name": "Series", "kind": "screen", "builtin_kind": "series"},
         {"id": "youtube", "name": "YouTube", "kind": "app", "builtin_kind": "youtube"},
         {"id": "twitch", "name": "Twitch", "kind": "screen", "builtin_kind": "twitch"},
-        {"id": "games", "name": "Games", "kind": "screen", "builtin_kind": "games"},
         {"id": "nexus-play", "name": "Nexus Play", "kind": "game", "builtin_kind": "nexus-play",
          "description": "Party games · Phones are controllers"},
         {"id": "desktop:brave-browser", "name": "Web Browser", "kind": "desktop", "builtin_kind": None,
