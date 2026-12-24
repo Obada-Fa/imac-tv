@@ -19247,6 +19247,13 @@ var angle, PRESSES, init_server2 = __esm({
   }
 });
 
+// src/lib/game-count.js
+var init_game_count = __esm({
+  "src/lib/game-count.js"() {
+    "use strict";
+  }
+});
+
 // src/lib/tower/server.js
 async function towerState(port, fetcher = fetch) {
   try {
@@ -19444,6 +19451,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_
     init_trust();
     init_server();
     init_server2();
+    init_game_count();
     init_server3();
     PORT = Number(process.env.SOCKET_PORT || 3001), HOST = "0.0.0.0", site = process.env.NEXUS_WWW ? (await Promise.resolve().then(() => (init_site(), site_exports))).openSite(process.env.NEXUS_WWW, onlyRoom) : null, rooms = /* @__PURE__ */ new Map(), PLAYER_COLORS = [
       "#FF5A5F",
@@ -19587,7 +19595,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_
         !controls(room, socket) || !room.currentGame || (room.session.paused = !0, room.session.confirm = "lobby", broadcast(room));
       }), socket.on("host_gallery", ({ galleryIndex }) => {
         let room = rooms.get(socket.data.roomCode);
-        !room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 8 || (room.session.galleryIndex = galleryIndex, broadcast(room));
+        !room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex >= 10 || (room.session.galleryIndex = galleryIndex, broadcast(room));
       }), socket.on("remote_command", ({ roomCode, action }) => {
         let room = rooms.get(roomCode);
         if (!controls(room, socket) || !room.currentGame) return;
@@ -19685,7 +19693,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_
         let room = rooms.get(socket.data.roomCode);
         !room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId) || io2.to(payload.playerId).volatile.emit("polar_status", payload);
       });
-      for (let event of ["pong_status", "dash_status", "rhythm_status", "dots_status"]) socket.on(event, (payload) => {
+      for (let event of ["pong_status", "dash_status", "rhythm_status", "dots_status", "blocks_status"]) socket.on(event, (payload) => {
         let room = rooms.get(socket.data.roomCode);
         !room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId) || io2.to(payload.playerId).volatile.emit(event, payload);
       });
