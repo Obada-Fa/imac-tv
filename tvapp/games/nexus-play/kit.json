@@ -1,7 +1,7 @@
 {
   "id": "nexus-play",
   "name": "Nexus Play",
-  "version": "0.1.0+9092a4a",
+  "version": "0.1.0+f20c122",
   "minNode": "22.12.0",
   "start": [
     "server.js"

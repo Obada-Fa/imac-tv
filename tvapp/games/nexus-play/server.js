@@ -19221,6 +19221,19 @@ var median, LIMITS, PhoneTrust, Bucket, init_trust = __esm({
   }
 });
 
+// src/lib/ghost/server.js
+function cleanGhostInput(action) {
+  if (!action || typeof action != "object") return null;
+  let { kind, a, m, on, what, dir } = action;
+  return PRESSES.includes(kind) ? { kind } : kind === "move" && angle(a) && Number.isFinite(m) ? { kind, a, m: Math.max(0, Math.min(1, m)) } : kind === "aim" && angle(a) && typeof on == "boolean" ? { kind, on, a } : kind === "lobby" && (what === "cpus" || what === "length") && (dir === 1 || dir === -1) ? { kind, what, dir } : null;
+}
+var angle, PRESSES, init_server = __esm({
+  "src/lib/ghost/server.js"() {
+    "use strict";
+    angle = (a) => a === null || typeof a == "number" && Math.abs(a) <= 7, PRESSES = ["grab", "slip", "spirit", "ready"];
+  }
+});
+
 // src/lib/tower/server.js
 async function towerState(port, fetcher = fetch) {
   try {
@@ -19233,7 +19246,7 @@ async function towerState(port, fetcher = fetch) {
 function cleanTowerStatus(p) {
   return !p || typeof p != "object" || typeof p.playerId != "string" || typeof p.seated != "boolean" || typeof p.soon != "boolean" || !Number.isInteger(p.queue) || p.queue < 0 || p.queue > 8 || !["lobby", "match", "results"].includes(p.phase) || typeof p.playing != "string" || ![null, "stay", "out"].includes(p.after) ? null : { playerId: p.playerId, seated: p.seated, soon: p.soon, queue: p.queue, phase: p.phase, playing: p.playing.slice(0, 100), after: p.after };
 }
-var TOWER_NAME, towerPort, isTicket, init_server = __esm({
+var TOWER_NAME, towerPort, isTicket, init_server2 = __esm({
   "src/lib/tower/server.js"() {
     "use strict";
     TOWER_NAME = "Tower Tumble", towerPort = (env = process.env) => {
@@ -19311,7 +19324,7 @@ var TYPES, init_site = __esm({
     "use strict";
     init_device();
     init_lan();
-    init_server();
+    init_server2();
     TYPES = {
       ".html": "text/html; charset=utf-8",
       ".js": "text/javascript; charset=utf-8",
@@ -19410,13 +19423,14 @@ function findSeat(room, playerKey, tabKey) {
   let mine = [...room.seats].filter(([, seat]) => seat.playerKey === playerKey);
   return (mine.find(([, seat]) => isKey(tabKey) && seat.tabKey === tabKey) ?? mine.find(([, seat]) => !seat.socketId))?.[0] ?? null;
 }
-var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_HOLD_MS, tagOf, forHost, isKey, init_server2 = __esm({
+var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_HOLD_MS, tagOf, forHost, isKey, init_server3 = __esm({
   async "server.js"() {
     "use strict";
     init_wrapper();
     init_lan();
     init_trust();
     init_server();
+    init_server2();
     PORT = Number(process.env.SOCKET_PORT || 3001), HOST = "0.0.0.0", site = process.env.NEXUS_WWW ? (await Promise.resolve().then(() => (init_site(), site_exports))).openSite(process.env.NEXUS_WWW, onlyRoom) : null, rooms = /* @__PURE__ */ new Map(), PLAYER_COLORS = [
       "#FF5A5F",
       // red
@@ -19464,7 +19478,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_
       console.log(`[+] Socket connected: ${socket.id}`), socket.use(([event, payload], next) => {
         if (event !== "game_ended" && (!payload || typeof payload != "object")) return;
         let room = rooms.get(socket.data.roomCode);
-        (room?.session.paused || room?.session.rules) && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action"].includes(event) || next();
+        (room?.session.paused || room?.session.rules) && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input"].includes(event) || next();
       }), socket.on("host_create_room", ({ roomCode, hostKey, reclaim, interrupted }) => {
         if (typeof roomCode != "string" || !/^\d{4}$/.test(roomCode) || socket.data.roomCode) return;
         let held = rooms.get(roomCode);
@@ -19559,7 +19573,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_
         !controls(room, socket) || !room.currentGame || (room.session.paused = !0, room.session.confirm = "lobby", broadcast(room));
       }), socket.on("host_gallery", ({ galleryIndex }) => {
         let room = rooms.get(socket.data.roomCode);
-        !room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 6 || (room.session.galleryIndex = galleryIndex, broadcast(room));
+        !room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex > 7 || (room.session.galleryIndex = galleryIndex, broadcast(room));
       }), socket.on("remote_command", ({ roomCode, action }) => {
         let room = rooms.get(roomCode);
         if (!controls(room, socket) || !room.currentGame) return;
@@ -19600,12 +19614,12 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_
       }), socket.on("remote_give", ({ roomCode, playerId }) => {
         let room = rooms.get(roomCode);
         !controls(room, socket) || typeof playerId != "string" || !room.seats.get(playerId)?.socketId || (room.leadId = playerId, broadcast(room));
-      }), socket.on("steer", ({ roomCode, angle }) => {
-        if (angle !== null && (typeof angle != "number" || !Number.isFinite(angle)) || !roomCode) return;
+      }), socket.on("steer", ({ roomCode, angle: angle2 }) => {
+        if (angle2 !== null && (typeof angle2 != "number" || !Number.isFinite(angle2)) || !roomCode) return;
         let room = rooms.get(roomCode);
         !room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || io2.to(room.hostSocketId).emit("player_steer", {
           playerId: socket.data.playerId,
-          angle
+          angle: angle2
         });
       }), socket.on("boost_start", ({ roomCode }) => {
         if (!roomCode) return;
@@ -19710,6 +19724,14 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_
       }), socket.on("tower_status", (payload) => {
         let status = cleanTowerStatus(payload);
         status && towerPhone(status.playerId) && io2.to(status.playerId).emit("tower_status", status);
+      }), socket.on("ghost_status", (payload) => {
+        let room = rooms.get(socket.data.roomCode);
+        !room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId) || io2.to(payload.playerId).volatile.emit("ghost_status", payload);
+      }), socket.on("ghost_input", ({ roomCode, action }) => {
+        let room = rooms.get(roomCode);
+        if (!room || !room.hostSocketId || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
+        let clean = cleanGhostInput(action);
+        clean && io2.to(room.hostSocketId).emit("player_ghost_input", { playerId: socket.data.playerId, action: clean });
       }), socket.on("disconnect", (reason) => {
         console.log(`[-] Socket disconnected: ${socket.id} (${reason})`);
         let roomCode = socket.data.roomCode;
@@ -19744,4 +19766,4 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_
 import { join as join2 } from "node:path";
 process.env.NEXUS_WWW = join2(import.meta.dirname, "www");
 process.env.SOCKET_PORT = process.env.PORT || "8091";
-await init_server2().then(() => server_exports);
+await init_server3().then(() => server_exports);
