@@ -4,9 +4,11 @@ import os
 from pathlib import Path
 import re
 import signal
+import socket
 import sys
 import tempfile
 import threading
+import time
 import types
 import unittest
 from unittest import mock
@@ -20,6 +22,13 @@ import snake
 from test_tower_tumble import _free_port, _write_stub_kit
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def no_real_companion(test):
+    """Starting nexus-play must never start the shipped Tower Tumble from a test: its port is the TV's own."""
+    patcher = mock.patch.dict(os.environ, {"IMACTV_TOWER_TUMBLE_DIR": str(ROOT / "tests/no-such-kit")})
+    patcher.start()
+    test.addCleanup(patcher.stop)
 
 
 def controller(app="home"):
@@ -49,12 +58,13 @@ class ShippedKitsTests(unittest.TestCase):
         self.assertEqual((old.wm_class, old.profile, old.keys), ("ImacTvTowerTumble", "browser-profile", False))
 
     def test_every_list_of_games_knows_every_kit(self):
-        self.assertEqual(list(snake.PARTY), list(game_kits.KITS))
+        brought = {other for kit in game_kits.KITS.values() for other in kit.with_}
+        self.assertEqual(list(snake.PARTY), [g for g in game_kits.KITS if g not in brought])
         script = (ROOT / "web/app.js").read_text(encoding="utf-8")
         icons = script[script.index("const PARTY_ICONS"):script.index("function privateGameUrl")]
         for game, kit in self.kits.items():
             self.assertIn("'%s':" % game, icons)
-            self.assertEqual(apps.item(game)["name"], kit["name"])
+            self.assertEqual(apps.item(game)["name"], game_kits.KITS[apps.current_id(game)].name)
             self.assertRegex((ROOT / "deploy/imactv-firewall").read_text(), r'TCP="[^"]*\b%d\b' % kit["port"])
             self.assertIn(str(kit["port"]), (ROOT / "deploy/setup-privileges.sh").read_text())
 
@@ -66,6 +76,9 @@ class ShippedKitsTests(unittest.TestCase):
 
 
 class OneAtATimeTests(unittest.TestCase):
+    def setUp(self):
+        no_real_companion(self)
+
     def test_the_second_game_ends_the_first_and_a_late_stop_leaves_it_alone(self):
         with tempfile.TemporaryDirectory() as tmp:
             for game in game_kits.KITS:
@@ -103,6 +116,203 @@ class OneAtATimeTests(unittest.TestCase):
             runner._kit = {"id": game, "name": "x", "version": "1", "port": 1, "host": "/", "join": "/", "health": "/health"}
             with mock.patch.object(game_kits, "read_health", side_effect=[answer]):
                 self.assertIs(runner.page_wants_back(), expected, (game, answer))
+
+
+def until(condition, secs=8.0):
+    deadline = time.monotonic() + secs
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def answers(port):
+    try:
+        return (game_kits.read_health(port, timeout=0.5) or {}).get("ok") is True
+    except (OSError, ValueError):
+        return False
+
+
+class CompanionTests(unittest.TestCase):
+    """Nexus Play brings Tower Tumble's server along (Kit.with_)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.party, self.tower = self.tmp / "nexus-play", self.tmp / "tower-tumble"
+        self.party_port = _write_stub_kit(self.party, overrides={"id": "nexus-play", "name": "Nexus Play"})["port"]
+        self.tower_port = _write_stub_kit(self.tower)["port"]
+        for patcher in (mock.patch.dict(os.environ, {"IMACTV_TOWER_TUMBLE_DIR": str(self.tower)}),
+                        mock.patch.object(game_kits, "COMPANION_DELAY", 0.05),
+                        mock.patch.object(game_kits, "COMPANION_POLL", 0.02)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.spawned = []       # (folder name, process, env)
+
+    def popen(self, args, **kw):
+        proc = game_kits.subprocess.Popen(args, **kw)
+        self.spawned.append((Path(kw["cwd"]).name, proc, kw["env"]))
+        return proc
+
+    def runner(self, **kw):
+        runner = game_kits.GameRunner(popen=self.popen, **kw)
+        self.addCleanup(runner.stop)
+        return runner
+
+    def start(self, runner):
+        return runner.start("nexus-play", self.party, self.tmp / "data", health_timeout=8.0)
+
+    def towers(self):
+        return [proc for name, proc, _env in self.spawned if name == "tower-tumble"]
+
+    def all_gone(self):
+        return all(proc.poll() is not None for _name, proc, _env in self.spawned)
+
+    def test_both_start_and_stop_together_and_only_nexus_play_is_the_game(self):
+        runner = self.runner()
+        info = self.start(runner)
+        self.assertTrue(until(lambda: answers(self.tower_port)))
+        self.assertEqual(info["id"], "nexus-play")
+        self.assertEqual(runner.status("192.168.1.42")["name"], "nexus-play")
+        self.assertFalse(runner.running("tower-tumble"))
+        self.assertTrue((self.tmp / "data/games/tower-tumble.log").is_file())
+        # As when it runs alone: nothing but the port is added, so its scores stay where they are.
+        env = next(env for name, _p, env in self.spawned if name == "tower-tumble")
+        self.assertEqual(env, dict(os.environ, PORT=str(self.tower_port)))
+        runner.stop("tower-tumble")     # the controller stops "the other games" before a launch
+        self.assertTrue(answers(self.tower_port))
+        self.assertEqual(self.start(runner)["pid"], info["pid"])
+        self.assertEqual(len(self.spawned), 2)
+        runner.stop("nexus-play")
+        self.assertTrue(self.all_gone())
+        self.assertFalse(answers(self.tower_port))
+
+    def test_a_missing_package_or_node_does_not_stop_nexus_play(self):
+        def old_node(min_version, name):
+            if name == "Tower Tumble":
+                raise game_kits.NodeError("too old")
+            return game_kits.pick_node(min_version, name=name)
+        with self.assertLogs(game_kits.LOG, "WARNING") as logs:
+            runner = self.runner(pick_node_fn=old_node)
+            self.start(runner)
+            self.assertTrue(until(lambda: any("too old" in line for line in logs.output)))
+        self.assertTrue(runner.running("nexus-play"))
+        runner.stop()
+        (self.tower / "server.js").unlink()
+        with self.assertLogs(game_kits.LOG, "WARNING"):
+            self.start(runner)
+        self.assertTrue(runner.running("nexus-play"))
+        self.assertEqual(self.towers(), [])
+
+    def test_a_companion_that_keeps_dying_is_given_up(self):
+        (self.tower / "server.js").write_text("process.exit(3);\n")
+        with self.assertLogs(game_kits.LOG, "WARNING") as logs:
+            runner = self.runner()
+            self.start(runner)
+            self.assertTrue(until(lambda: any("giving up" in line for line in logs.output)))
+        self.assertEqual(len(self.towers()), 1 + game_kits.COMPANION_RESTARTS)
+        self.assertTrue(runner.running("nexus-play"))
+
+    def test_a_busy_port_is_left_to_its_owner(self):
+        with socket.socket() as other:
+            other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            other.bind(("0.0.0.0", self.tower_port))
+            other.listen()
+            (self.tower / "server.js").write_text("require('node:http').createServer().listen(Number(process.env.PORT), '0.0.0.0');\n")
+            with self.assertLogs(game_kits.LOG, "WARNING") as logs:
+                runner = self.runner()
+                self.start(runner)
+                self.assertTrue(until(lambda: any("giving up" in line for line in logs.output)))
+            self.assertTrue(runner.running("nexus-play"))
+        self.assertIn(b"EADDRINUSE", (self.tmp / "data/games/tower-tumble.log").read_bytes())
+
+    def test_a_crash_is_followed_by_a_restart(self):
+        runner = self.runner()
+        self.start(runner)
+        self.assertTrue(until(lambda: answers(self.tower_port)))
+        with self.assertLogs(game_kits.LOG, "WARNING"):
+            self.towers()[0].kill()
+            self.assertTrue(until(lambda: len(self.towers()) == 2 and answers(self.tower_port)))
+        runner.stop()
+        self.assertTrue(self.all_gone())
+
+    def test_the_companion_goes_when_nexus_play_dies(self):
+        runner = self.runner()
+        self.start(runner)
+        self.assertTrue(until(lambda: answers(self.tower_port)))
+        self.spawned[0][1].kill()
+        self.assertTrue(until(self.all_gone))
+        self.assertEqual(len(self.towers()), 1)
+
+    def test_a_failed_start_leaves_nothing_behind(self):
+        (self.party / "server.js").write_text("setTimeout(() => process.exit(1), 400);\n")
+        runner = self.runner()
+        with self.assertRaises(RuntimeError):
+            self.start(runner)
+        self.assertTrue(until(self.all_gone))
+        self.assertFalse(answers(self.tower_port))
+
+    def test_a_slow_companion_neither_delays_the_game_nor_starts_after_a_stop(self):
+        asked, release, done = threading.Event(), threading.Event(), threading.Event()
+
+        def slow(min_version, name):
+            if name == "Tower Tumble":
+                asked.set()
+                release.wait(20)
+                done.set()
+            return game_kits.pick_node(min_version, name=name)
+        self.addCleanup(release.set)
+        runner = self.runner(pick_node_fn=slow)
+        self.start(runner)
+        self.assertTrue(asked.wait(5))
+        self.assertFalse(done.is_set())
+        runner.stop()
+        release.set()
+        self.assertTrue(done.wait(5))
+        time.sleep(0.3)
+        self.assertEqual(self.towers(), [])
+
+    def test_two_quick_starts_and_a_stop_leave_no_process(self):
+        runner = self.runner()
+
+        def quick():
+            try:
+                self.start(runner)
+            except RuntimeError:        # one may take the other's place; the controller never does this
+                pass
+        threads = [threading.Thread(target=quick) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(20)
+        runner.stop()
+        self.assertTrue(until(self.all_gone))
+        self.assertFalse(answers(self.tower_port))
+
+    def test_after_close_nothing_starts(self):
+        runner = self.runner()
+        self.start(runner)
+        runner.close()
+        with self.assertRaises(RuntimeError):
+            self.start(runner)
+        self.assertTrue(until(self.all_gone))
+
+    def test_the_tv_app_ending_takes_the_companion_even_if_nexus_play_already_died(self):
+        ctl = controller("home")
+        ctl.games = mock.MagicMock()
+        ctl.games.info.return_value = None
+        ctl.stop_games()
+        ctl.games.close.assert_called_once_with()
+
+    def test_the_firewall_note_looks_at_both_ports(self):
+        for blocked in (self.party_port, self.tower_port):
+            with mock.patch.object(game_kits, "firewall_may_block", side_effect=lambda port: port == blocked):
+                runner = self.runner()
+                self.start(runner)
+                self.assertTrue(runner.status("192.168.1.42")["firewall"], blocked)
+                runner.stop()
 
 
 class FirewallTests(unittest.TestCase):
@@ -183,9 +393,9 @@ class GamesScreenTests(unittest.TestCase):
         self.screen.cards["nexus-play"].clicked()
         self.assertEqual(self.launched, [("nexus-play", "game")])
 
-    def test_down_goes_to_nexus_play_and_ok_opens_it(self):
-        for key, selected in (("Right", "tower-tumble"), ("Down", "nexus-play"), ("Down", "nexus-play"), ("Right", "nexus-play"),
-                              ("Up", "tower-tumble"), ("Up", "tower-tumble"), ("Down", "nexus-play")):
+    def test_it_is_the_only_tile_and_ok_opens_it(self):
+        self.assertEqual(list(self.screen.cards), ["nexus-play"])
+        for key, selected in (("Right", "nexus-play"), ("Down", "nexus-play"), ("Up", "nexus-play")):
             self.assertTrue(self.screen.handle_key(key))
             self.assertEqual(self.screen.selected_game, selected)
             marked = [g for g, c in self.screen.cards.items() if "game-selected" in c.get_style_context().list_classes()]
@@ -196,14 +406,68 @@ class GamesScreenTests(unittest.TestCase):
 
 
 class InstalledTvTests(unittest.TestCase):
-    def test_home_keeps_its_tiles_and_all_apps_gains_the_game(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"IMACTV_DATA_DIR": tmp, "IMACTV_APPS_DIRS": tmp}):
-            before = ["movies", "series", "games", "tower-tumble"]
-            (Path(tmp) / "home.json").write_text(json.dumps({"favorites": before, "anime_offered": True, "games_offered": True, "tower_tumble_offered": True}))
-            apps.refresh()
-            self.assertEqual([i["id"] for i in apps.home_apps()], before)
-            self.assertNotIn("nexus-play", apps.DEFAULT_FAVORITES)
-            self.assertIn("nexus-play", [i["id"] for i in apps.others_apps()])
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.data = Path(tmp.name)
+        patcher = mock.patch.dict(os.environ, {"IMACTV_DATA_DIR": tmp.name, "IMACTV_APPS_DIRS": tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        apps.refresh()
+
+    def saved(self, favorites, **flags):
+        (self.data / "home.json").write_text(json.dumps(dict(
+            {"favorites": favorites, "anime_offered": True, "games_offered": True, "tower_tumble_offered": True}, **flags)))
+
+    def home(self):
+        return [i["id"] for i in apps.home_apps()]
+
+    def test_a_pinned_tower_tumble_becomes_nexus_play_in_its_place(self):
+        self.saved(["movies", "tower-tumble", "series"])
+        self.assertEqual(self.home(), ["movies", "nexus-play", "series"])
+        apps.set_favorite("games", True)
+        self.assertEqual(json.loads((self.data / "home.json").read_text())["favorites"],
+                         ["movies", "nexus-play", "series", "games"])
+
+    def test_no_double_and_it_stays_away_once_unpinned(self):
+        for before in (["nexus-play", "series", "tower-tumble"], ["tower-tumble", "series", "nexus-play"]):
+            self.saved(before)
+            self.assertEqual(self.home(), ["nexus-play", "series"])
+            apps.set_favorite("nexus-play", False)
+            self.assertEqual(self.home(), ["series"])
+            self.assertEqual(json.loads((self.data / "home.json").read_text())["favorites"], ["series"])
+
+    def test_the_offer_is_made_once(self):
+        self.saved(["movies", "series"], tower_tumble_offered=False)
+        self.assertEqual(self.home(), ["movies", "series", "nexus-play"])
+        apps.set_favorite("nexus-play", False)
+        self.assertEqual(self.home(), ["movies", "series"])
+
+    def test_one_tile_everywhere(self):
+        self.saved(["movies"])
+        self.assertIn("nexus-play", apps.DEFAULT_FAVORITES)
+        for items in (apps.list_apps(), apps.others_apps(), apps.shortcut_candidates()):
+            ids = [i["id"] for i in items]
+            self.assertNotIn("tower-tumble", ids)
+            self.assertEqual(ids.count("nexus-play"), 1)
+
+    def test_an_old_phone_page_gets_nexus_play(self):
+        self.saved(["movies"])
+        ctl = controller("home")
+        ctl.select = mock.MagicMock()
+        ctl.open_app({"id": "tower-tumble"})
+        ctl.select.assert_called_once_with("nexus-play")
+        apps.set_favorite("tower-tumble", True)
+        self.assertEqual(self.home(), ["movies", "nexus-play"])
+        apps.set_favorite("tower-tumble", False)
+        self.assertEqual(self.home(), ["movies"])
+        ctl = controller("home")
+        ctl._end_playback, ctl._stop_proc, ctl._save_json = mock.MagicMock(), mock.MagicMock(), mock.MagicMock()
+        ctl.selection_path, ctl.youtube_link = self.data / "selection.json", mock.MagicMock()
+        ctl._launch = mock.MagicMock()
+        with mock.patch.object(server.threading, "Thread"):
+            ctl.select("tower-tumble")
+        self.assertEqual(ctl.app, "nexus-play")
 
 
 if __name__ == "__main__":

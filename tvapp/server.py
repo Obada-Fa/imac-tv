@@ -926,9 +926,10 @@ class Controller:
     def stop_games(self):
         """The controller ends: take whatever game is on with it."""
         cur = self.games.info()
-        if cur:
-            with self.games_lock:
+        with self.games_lock:
+            if cur:
                 self._stop_game(cur["id"])
+            self.games.close()      # also what is left when the game's own server already died
 
     def _launch_game(self, game, generation, leaving=None):
         name = game_kits.KITS[game].name
@@ -1022,6 +1023,7 @@ class Controller:
             self._show_home()
 
     def select(self, app):
+        app = apps.current_id(app)          # an older phone page may still ask for a tile that is gone
         if app != "home" and app not in game_kits.KITS and app not in APPS and not apps.lookup(app):
             raise ValueError("Unknown app")
         trace(f"select {app} start")
@@ -3714,6 +3716,7 @@ def serve():
         handler.addFilter(_RedactFilter())
     CONTROL = Controller()
     atexit.register(CONTROL.stop_games)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))       # or a plain kill would leave the game servers running
     if not os.environ.get("IMACTV_DATA_DIR"):  # not in tests: let phones through an active firewall (no-op without the helper)
         threading.Thread(target=music_cast.firewall_helper, args=("open",), daemon=True).start()
     CONTROL.sharing.ensure_airplay()

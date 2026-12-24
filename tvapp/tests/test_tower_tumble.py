@@ -205,41 +205,6 @@ class HomeAndGamesIntegrationTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         apps.refresh()
 
-    def test_home_tile_offered_once_and_removal_sticks(self):
-        self.assertIn("tower-tumble", apps.DEFAULT_FAVORITES)
-        self.assertEqual(apps.item("tower-tumble")["kind"], "game")
-        # Existing saved favorites with series get tower-tumble offered once
-        (self.data / "home.json").write_text(json.dumps({
-            "favorites": ["movies", "series", "youtube"],
-            "anime_offered": True,
-            "games_offered": True,
-        }))
-        self.assertIn("tower-tumble", [i["id"] for i in apps.home_apps()])
-        # Removing tower-tumble records tower_tumble_offered so it stays removed
-        apps.set_favorite("tower-tumble", False)
-        self.assertNotIn("tower-tumble", [i["id"] for i in apps.home_apps()])
-        saved = json.loads((self.data / "home.json").read_text())
-        self.assertTrue(saved.get("tower_tumble_offered"))
-        # Still reachable from phone All apps / shortcuts
-        self.assertIn("tower-tumble", [i["id"] for i in apps.others_apps()])
-        self.assertIn("tower-tumble", [i["id"] for i in apps.shortcut_candidates()])
-
-    def test_games_screen_lists_tower_tumble_next_to_snake(self):
-        opened = []
-        shell = types.SimpleNamespace(
-            px=lambda n: int(n), scale=1.0, sw=1280, sh=720, home_cfg={}, tops={},
-            write_game_state=lambda force=False: None,
-            open_app_item=lambda item: opened.append(item),
-        )
-        screen = snake.GamesScreen(shell)
-        self.assertIn("tower-tumble", screen.games_entries)
-        self.assertIn("snake", screen.games_entries)
-        self.assertTrue(screen.handle_key("Right"))
-        self.assertEqual(screen.selected_game, "tower-tumble")
-        self.assertTrue(screen.handle_key("Return"))
-        self.assertEqual(len(opened), 1)
-        self.assertEqual(opened[0]["id"], "tower-tumble")
-
     def test_controller_missing_kit_shows_notice_island(self):
         ctl = server.Controller.__new__(server.Controller)
         ctl.lock = mock.MagicMock()

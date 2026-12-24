@@ -29,25 +29,25 @@ class GamesRemoteTests(unittest.TestCase):
         self.screen = make_screen(self.launched)
         self.addCleanup(self.screen.on_leave)
 
-    def test_repeated_swipes_keep_tower_tumble_selected(self):
+    def test_repeated_swipes_keep_nexus_play_selected(self):
         for key in ("Right", "Right", "Right", "Up", "Up"):
             self.assertTrue(self.screen.handle_key(key))
-            self.assertEqual(self.screen.selected_game, "tower-tumble")
+            self.assertEqual(self.screen.selected_game, "nexus-play")
             self.assertNotEqual(self.screen.game.state, "playing")
-        self.assertIn("game-selected", self.screen.cards["tower-tumble"].get_style_context().list_classes())
+        self.assertIn("game-selected", self.screen.cards["nexus-play"].get_style_context().list_classes())
 
     def test_left_returns_to_snake_and_snake_controls_work(self):
         self.screen.handle_key("Right")
         self.screen.handle_key("Left")
         self.assertEqual(self.screen.selected_game, "snake")
-        self.assertNotIn("game-selected", self.screen.cards["tower-tumble"].get_style_context().list_classes())
+        self.assertNotIn("game-selected", self.screen.cards["nexus-play"].get_style_context().list_classes())
         self.assertTrue(self.screen.handle_key("Up"))
         self.assertEqual(self.screen.game.state, "playing")
 
-    def test_ok_launches_tower_tumble(self):
+    def test_ok_launches_nexus_play(self):
         for key in ("Right", "Right", "Return"):
             self.screen.handle_key(key)
-        self.assertEqual(self.launched, ["tower-tumble"])
+        self.assertEqual(self.launched, ["nexus-play"])
         self.assertNotEqual(self.screen.game.state, "playing")
 
     def test_phone_actions_through_controller(self):
@@ -73,11 +73,11 @@ class GamesRemoteTests(unittest.TestCase):
              mock.patch.object(server, "command") as cmd:
             for action in ("right", "right", "right"):
                 self.assertEqual(ctl.action(action, {}), {"ok": True})
-                self.assertEqual(self.screen.selected_game, "tower-tumble")
+                self.assertEqual(self.screen.selected_game, "nexus-play")
                 self.assertNotEqual(self.screen.game.state, "playing")
             self.assertEqual(ctl.action("ok", {}), {"ok": True})
             cmd.assert_not_called()
-        self.assertEqual(self.launched, ["tower-tumble"])
+        self.assertEqual(self.launched, ["nexus-play"])
 
 
 if __name__ == "__main__":

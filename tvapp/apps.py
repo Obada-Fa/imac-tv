@@ -23,7 +23,9 @@ import browser
 
 MAX_FAVORITES = 8
 SCAN_SECONDS = 60
-DEFAULT_FAVORITES = ["movies", "series", "anime", "youtube", "twitch", "games", "tower-tumble"]
+DEFAULT_FAVORITES = ["movies", "series", "anime", "youtube", "twitch", "games", "nexus-play"]
+# Tiles that are gone and what stands for them now: saved pins and requests from older pages follow.
+REPLACED = {"tower-tumble": "nexus-play"}     # Tower Tumble is started from Nexus Play's menu
 FULL_ERROR = "Home is full: remove a favorite first"
 ICON_SIZE = 256
 
@@ -33,8 +35,7 @@ BUILTINS = [
     ("anime", "Anime", "screen"),
     ("twitch", "Twitch", "screen"),
     ("games", "Games", "screen"),
-    ("tower-tumble", "Tower Tumble", "game"),
-    ("nexus-play", "Nexus Play", "game"),      # in the Games screen and All apps; Home gets no tile of its own accord
+    ("nexus-play", "Nexus Play", "game"),
     ("youtube", "YouTube", "app"),
     ("discord", "Discord", "app"),
     ("calculator", "Calculator", "screen"),
@@ -50,6 +51,10 @@ _builtin_cache = {"time": 0.0, "have": {}}
 _icon_sources = OrderedDict()
 ICON_SOURCE_LIMIT = 128
 ICON_SOURCE_TTL = 60
+
+
+def current_id(app_id):
+    return REPLACED.get(app_id, app_id) if isinstance(app_id, str) else app_id
 
 
 def data_dir():
@@ -243,7 +248,8 @@ def _stored_favorites():
     home = _read_home()
     raw = home.get("favorites")
     if isinstance(raw, list):
-        out = [x for x in raw if isinstance(x, str)]
+        # A pinned tile that is gone turns into its replacement, in the same place and only once.
+        out = list(dict.fromkeys(current_id(x) for x in raw if isinstance(x, str)))
         # Anime came after people had saved their pins: it is added once, after Series (if Series is pinned
         # and Home has room);
         # set_favorite records "anime_offered", so taking it off sticks.
@@ -251,8 +257,9 @@ def _stored_favorites():
             out.insert(out.index("series") + 1, "anime")
         if not home.get("games_offered") and "series" in out and "games" not in out and len(out) < MAX_FAVORITES:
             out.append("games")
-        if not home.get("tower_tumble_offered") and "series" in out and "tower-tumble" not in out and len(out) < MAX_FAVORITES:
-            out.append("tower-tumble")
+        # The party games' one offer (the key is from when the tile was Tower Tumble's).
+        if not home.get("tower_tumble_offered") and "series" in out and "nexus-play" not in out and len(out) < MAX_FAVORITES:
+            out.append("nexus-play")
         return out
     return list(DEFAULT_FAVORITES)
 
@@ -318,10 +325,8 @@ def _decorate(catalog):
             item.update(name=name, description=description, utility=True)
         elif app_id == "calculator":
             item.update(description="Calculate using your remote", utility=True)
-        elif app_id == "tower-tumble":
-            item.update(description="Party artillery game · Phones are controllers")
         elif app_id == "nexus-play":
-            item.update(description="Six party games · Up to 8 phones are controllers")
+            item.update(description="Party games · Phones are controllers")
     return catalog
 
 
@@ -404,7 +409,7 @@ def lookup(app_id):
 
 
 def item(app_id):
-    return _catalog().get(app_id) if isinstance(app_id, str) else None
+    return _catalog().get(current_id(app_id)) if isinstance(app_id, str) else None
 
 
 def apps_rev():
@@ -417,6 +422,7 @@ def set_favorite(app_id, favorite):
     from widgets import save_keys
     if not isinstance(favorite, bool):
         raise ValueError("favorite must be true or false")
+    app_id = current_id(app_id)
     catalog = _catalog()
     stored = _stored_favorites()
     if app_id not in catalog and not (not favorite and app_id in stored):

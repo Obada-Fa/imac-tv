@@ -144,9 +144,11 @@ limitations, and prompt for implementing Retro settings are in
 
 ## Party games
 
-**Games** holds Snake, Tower Tumble and Nexus Play. The last two are kits in `games/<id>/` (`kit.json`, one `server.js`,
-`www/`): the TV starts one at a time with Node.js, shows it in a full-screen browser, and phones join by its QR code on its own
-port (Tower Tumble 8090, Nexus Play 8091). `game_kits.py` runs them; logs are in `~/.local/share/imactv/games/<id>.log`.
+**Games** holds Snake and Nexus Play. Tower Tumble is started from Nexus Play's menu; it has no tile of its own. Both are
+kits in `games/<id>/` (`kit.json`, one `server.js`, `www/`), run with Node.js on their own ports (Tower Tumble 8090, Nexus
+Play 8091). The TV shows Nexus Play in a full-screen browser and runs Tower Tumble's server beside it; its page is framed
+by Nexus Play and phones connect to 8090 directly. If that server can't run, Nexus Play goes on without Tower Tumble.
+`game_kits.py` runs them; logs are in `~/.local/share/imactv/games/<id>.log`.
 
 - **Nexus Play** has menus of its own. During a game **Back** opens its pause menu; in its main menu Back leaves. **Home**
   (on the phone: *Leave game*) always leaves. ▲ in its menu shows the frame rate during games.

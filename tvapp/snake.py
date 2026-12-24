@@ -425,10 +425,9 @@ class _SnakeBoard(Gtk.DrawingArea):
         return False
 
 
-# The party games next to Snake (game_kits.KITS), top to bottom: name and what they are.
+# The party games next to Snake that have a tile (game_kits.KITS), top to bottom: name and what they are.
 PARTY = {
-    "tower-tumble": ("Tower Tumble", "Party tower artillery\nPhones are controllers"),
-    "nexus-play": ("Nexus Play", "Six party games\nUp to 8 phones are controllers"),
+    "nexus-play": ("Nexus Play", "Party games\nPhones are controllers"),
 }
 
 
@@ -484,7 +483,7 @@ class GamesScreen(Screen):
         body.pack_end(party, False, False, 0)
         page.pack_start(body, True, True, 0)
 
-        self.hint = text_label("Swipe or press arrows for Snake  ·  Right for the party games, OK to play  ·  Back to exit", "set-note")
+        self.hint = text_label("Swipe or press arrows for Snake  ·  Right for Nexus Play, OK to play  ·  Back to exit", "set-note")
         self.hint.set_halign(Gtk.Align.CENTER)
         self.hint.set_margin_top(p(14))
         page.pack_start(self.hint, False, False, 0)

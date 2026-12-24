@@ -4,6 +4,7 @@
 |---|------|--------|------|
 | T1 | **The TV always has the newest games from Nexus Play, by itself** (owner, 24 December 2026) | built, first run on GitHub still to check | L |
 | T2 | Ghost House (by Shero) on the TV | in the package here; reaches the TV with **Update now** | S |
+| T3 | One console: Tower Tumble starts from Nexus Play, with one tile on the TV | done | M |
 
 ## T1: games update themselves
 

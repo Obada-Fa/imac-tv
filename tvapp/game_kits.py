@@ -1,4 +1,5 @@
 """Runs the party games ("kits") that come with Nexus TV: Tower Tumble and Nexus Play, one at a time.
+A game may bring others along (Kit.with_): their servers run beside it, without a window of their own.
 
 Plain Python (no GTK), so the controller and the TV process can both import it.
 Reads `tvapp/games/<id>/kit.json`, picks Node (>= minNode, preferring
@@ -27,6 +28,9 @@ LOG = logging.getLogger("imactv.game_kits")
 
 HEALTH_TIMEOUT = 10.0
 STOP_TIMEOUT = 3.0
+COMPANION_RESTARTS = 3      # per start of its game
+COMPANION_DELAY = 1.0       # before a restart
+COMPANION_POLL = 0.5
 
 
 @dataclass(frozen=True)
@@ -37,11 +41,12 @@ class Kit:
     wm_class: str       # finds its window and its browser's processes
     profile: str        # browser profile in <data>/games: songs, scores and settings of the game live there
     keys: bool = False  # it has menus of its own: Back goes to the page during a game, and the phone remote shows arrows
+    with_: tuple = ()   # games whose servers run while this one is on (its page shows them in a frame)
 
 
 KITS = {kit.id: kit for kit in (
     Kit("tower-tumble", "Tower Tumble", "ImacTvTowerTumble", "browser-profile"),
-    Kit("nexus-play", "Nexus Play", "ImacTvNexusPlay", "nexus-play-profile", keys=True),
+    Kit("nexus-play", "Nexus Play", "ImacTvNexusPlay", "nexus-play-profile", keys=True, with_=("tower-tumble",)),
 )}
 GAMES_DIR = Path(__file__).resolve().parent / "games"
 LOCAL = Path.home() / ".local/share/imactv"
@@ -328,8 +333,40 @@ def wait_health(port, health_path="/health", timeout=HEALTH_TIMEOUT, proc=None, 
     raise RuntimeError(f"{name}: its server did not become ready ({last_err or 'timeout'})")
 
 
+def _end(children, timeout=STOP_TIMEOUT):
+    """Stop (process, log file) pairs: SIGTERM to all, wait up to `timeout` s for each, then SIGKILL."""
+    for proc, _log in children:
+        try:
+            if proc.poll() is None:
+                proc.send_signal(signal.SIGTERM)
+        except OSError:
+            pass
+    for proc, log_fh in children:
+        try:
+            try:
+                proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                LOG.warning("Game server pid %d did not exit on SIGTERM; sending SIGKILL", proc.pid)
+                proc.kill()
+                proc.wait(timeout=2.0)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        try:
+            log_fh.close()
+        except OSError:
+            pass
+
+
+class _Session:
+    """The companion servers of one start of a game."""
+
+    def __init__(self):
+        self.over = threading.Event()
+        self.children = {}      # game id -> (process, log file)
+
+
 class GameRunner:
-    """Owns the one Node child process of the game that is on."""
+    """Owns the Node child process of the game that is on, and those of the games that come with it."""
 
     def __init__(self, popen=subprocess.Popen, pick_node_fn=pick_node):
         self._lock = threading.Lock()
@@ -339,6 +376,61 @@ class GameRunner:
         self._log_fh = None
         self._kit = None
         self._blocked = False
+        self._session = None
+        self._closed = False
+
+    def _spawn(self, node_bin, kit, log_dir):
+        """Start a kit's server; its output is appended to <log_dir>/<id>.log."""
+        log_fh = open(log_dir / f"{kit['id']}.log", "ab")
+        try:
+            proc = self._popen(
+                [node_bin, *kit["start"]],
+                cwd=str(kit["dir"]),
+                env=dict(os.environ, PORT=str(kit["port"])),
+                stdin=subprocess.DEVNULL,
+                stdout=log_fh,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        except Exception:
+            log_fh.close()
+            raise
+        return proc, log_fh
+
+    def _keep_companion(self, session, kit, main, log_dir):
+        """Thread of one companion: start its server, start it again a few times when it dies, and end it when the
+        game's own server is gone. Whatever goes wrong is only logged: the game goes on without it."""
+        gid, name = kit["id"], kit["name"]
+        try:
+            node_bin, _ver = self._pick_node(kit["min_node_tuple"], name=name)
+            for attempt in range(1 + COMPANION_RESTARTS):
+                if attempt and session.over.wait(COMPANION_DELAY):
+                    return
+                with self._lock:    # stop() takes this lock, so it either sees this process or we see that it ran
+                    if session.over.is_set() or main.poll() is not None:
+                        return
+                    proc, log_fh = session.children[gid] = self._spawn(node_bin, kit, log_dir)
+                LOG.info("%s %s starting on port %d (pid %d)", name, kit["version"], kit["port"], proc.pid)
+                while proc.poll() is None:
+                    if session.over.wait(COMPANION_POLL):
+                        return
+                    if main.poll() is not None:
+                        self._end_session(session)
+                        return
+                with self._lock:
+                    if session.children.pop(gid, None) is None:     # stop() has it
+                        return
+                log_fh.close()
+                LOG.warning("%s: its server exited (code %s), see games/%s.log", name, proc.returncode, gid)
+            LOG.warning("%s: giving up after %d restarts", name, COMPANION_RESTARTS)
+        except Exception as exc:
+            LOG.warning("%s did not start: %s", name, exc)
+
+    def _end_session(self, session, timeout=STOP_TIMEOUT):
+        with self._lock:
+            session.over.set()
+            children, session.children = list(session.children.values()), {}
+        _end(children, timeout)
 
     def _info(self):
         """info(), with the lock held."""
@@ -399,6 +491,12 @@ class GameRunner:
         name = KITS[game_id].name
         kit = load_kit(game_id, directory)
         node_bin, _ver = self._pick_node(kit["min_node_tuple"], name=name)
+        companions = []
+        for other in KITS[game_id].with_:
+            try:
+                companions.append(load_kit(other))
+            except Exception as exc:
+                LOG.warning("%s starts without %s: %s", name, KITS[other].name, exc)
         self.stop()
         data_root = Path(data_dir) if data_dir is not None else Path(
             os.environ.get("IMACTV_DATA_DIR", str(LOCAL))
@@ -412,24 +510,16 @@ class GameRunner:
                 if existing["id"] == game_id:
                     return existing
                 raise RuntimeError(f"{existing['name']} is starting; try again")
-            log_fh = open(log_dir / f"{game_id}.log", "ab")
-            try:
-                proc = self._popen(
-                    [node_bin, *kit["start"]],
-                    cwd=str(kit["dir"]),
-                    env=dict(os.environ, PORT=str(kit["port"])),
-                    stdin=subprocess.DEVNULL,
-                    stdout=log_fh,
-                    stderr=subprocess.STDOUT,
-                    start_new_session=True,
-                )
-            except Exception:
-                log_fh.close()
-                raise
+            if self._closed:
+                raise RuntimeError("Nexus TV is closing")
+            proc, self._log_fh = self._spawn(node_bin, kit, log_dir)
             self._proc = proc
-            self._log_fh = log_fh
             self._kit = kit
-            self._blocked = firewall_may_block(kit["port"])
+            self._blocked = any(firewall_may_block(k["port"]) for k in (kit, *companions))
+            session = self._session = _Session()
+
+        for other in companions:    # beside the health check below: they never hold the game up
+            threading.Thread(target=self._keep_companion, args=(session, other, proc, log_dir), daemon=True).start()
 
         try:
             wait_health(kit["port"], kit["health"], timeout=health_timeout, proc=proc, name=name)
@@ -441,30 +531,20 @@ class GameRunner:
         return self.info()
 
     def stop(self, game_id=None, timeout=STOP_TIMEOUT):
-        """Stop the child server: SIGTERM, wait up to `timeout` s, then SIGKILL. With an id: only if that game is on."""
+        """Stop the child servers: SIGTERM, wait up to `timeout` s, then SIGKILL. With an id: only if that game is on."""
         with self._lock:
             if game_id is not None and self._kit is not None and self._kit["id"] != game_id:
                 return
-            proc = self._proc
-            log_fh = self._log_fh
-            self._proc = None
-            self._log_fh = None
-            self._kit = None
+            children = [(self._proc, self._log_fh)] if self._proc is not None else []
+            if self._session is not None:
+                self._session.over.set()
+                children += self._session.children.values()
+                self._session.children = {}
+            self._proc = self._log_fh = self._kit = self._session = None
+        _end(children, timeout)
 
-        if proc is not None:
-            try:
-                if proc.poll() is None:
-                    proc.send_signal(signal.SIGTERM)
-                    try:
-                        proc.wait(timeout=timeout)
-                    except subprocess.TimeoutExpired:
-                        LOG.warning("Game server pid %d did not exit on SIGTERM; sending SIGKILL", proc.pid)
-                        proc.kill()
-                        proc.wait(timeout=2.0)
-            except (OSError, subprocess.SubprocessError):
-                pass
-        if log_fh is not None:
-            try:
-                log_fh.close()
-            except OSError:
-                pass
+    def close(self):
+        """The TV app ends: stop everything and start nothing more."""
+        with self._lock:
+            self._closed = True
+        self.stop()
