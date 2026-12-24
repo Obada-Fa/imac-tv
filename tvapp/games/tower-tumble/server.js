@@ -56620,6 +56620,7 @@ var require_dist = /* @__PURE__ */ __commonJSMin(((exports, module, this$1) => {
 var import_express = /* @__PURE__ */ __toESM(require_express(), 1);
 var import_lib = /* @__PURE__ */ __toESM(require_lib$1(), 1);
 var { Server, Namespace, Socket } = (/* @__PURE__ */ __toESM(require_dist(), 1)).default;
+var SLOTS = [0, 1];
 /** Arenas (level-1..6) plus 'random', which the host resolves when each match starts. */
 var ARENAS = [
 	"classic",
@@ -56681,11 +56682,11 @@ var ROLES = [
 ];
 /** Shape only: up to PLACE_SLOTS_MAX picks of {slot int, role}, ready boolean. Rules are checked by checkPlacement. */
 function parsePlace(x) {
-	if (!isRecord$1(x) || !Array.isArray(x.picks) || x.picks.length > ROLES.length) return null;
+	if (!isRecord$2(x) || !Array.isArray(x.picks) || x.picks.length > ROLES.length) return null;
 	if (typeof x.ready !== "boolean") return null;
 	const picks = [];
 	for (const p of x.picks) {
-		if (!isRecord$1(p) || !Number.isInteger(p.slot) || p.slot < 0 || p.slot > 1e3 || !isRole(p.role)) return null;
+		if (!isRecord$2(p) || !Number.isInteger(p.slot) || p.slot < 0 || p.slot > 1e3 || !isRole(p.role)) return null;
 		picks.push({
 			slot: p.slot,
 			role: p.role
@@ -56721,13 +56722,39 @@ function checkPlacement(picks, view, full) {
 	}
 	return null;
 }
+/** The soldiers one phone places: all of its side's, or half of them when two phones share the side. */
+function placeRoles(rules, shared, slot) {
+	const all = ROLES.slice(0, Math.min(rules.perSide, ROLES.length));
+	if (!shared) return all;
+	const half = Math.ceil(all.length / 2);
+	return slot === 0 ? all.slice(0, half) : all.slice(half);
+}
+/**
+* One phone's picks next to its teammate's: only its own soldiers, and both together keep the placement rules. `full`:
+* all of its own are placed. Returns null when fine, else the reason.
+*/
+function checkOwnPlacement(own, mate, view, roles, full) {
+	if (own.some((p) => !roles.includes(p.role))) return "not_yours";
+	const bad = checkPlacement([...own, ...mate], view, false);
+	if (bad) return bad;
+	return full && own.length !== roles.length ? "not_enough" : null;
+}
 function isBoundedNum(x, min, max) {
 	return typeof x === "number" && Number.isFinite(x) && x >= min && x <= max;
 }
 function parsePlaceView(x) {
-	if (!isRecord$1(x) || !isRecord$1(x.ready) || !isRecord$1(x.rules) || !isRecord$1(x.tower)) return null;
+	if (!isRecord$2(x) || !isRecord$2(x.ready) || !isRecord$2(x.rules) || !isRecord$2(x.tower)) return null;
 	if (!isBoundedNum(x.endsAt, 0, Number.MAX_SAFE_INTEGER) || !isBoundedNum(x.ms, 0, 3e4)) return null;
+	if (x.held !== void 0 && !isBoundedNum(x.held, 0, Number.MAX_SAFE_INTEGER)) return null;
 	if (typeof x.ready.p1 !== "boolean" || typeof x.ready.p2 !== "boolean") return null;
+	let shared;
+	if (x.shared !== void 0) {
+		if (!isRecord$2(x.shared) || typeof x.shared.p1 !== "boolean" || typeof x.shared.p2 !== "boolean") return null;
+		shared = {
+			p1: x.shared.p1,
+			p2: x.shared.p2
+		};
+	}
 	if (!Number.isInteger(x.rules.perSide) || !Number.isInteger(x.rules.maxPerFloor)) return null;
 	if (!isBoundedNum(x.rules.perSide, 1, 16) || !isBoundedNum(x.rules.maxPerFloor, 1, 16)) return null;
 	if (!isBoundedNum(x.tower.w, 1, 40) || !isBoundedNum(x.tower.h, 1, 40)) return null;
@@ -56735,7 +56762,7 @@ function parsePlaceView(x) {
 	if (!Array.isArray(x.blocks) || x.blocks.length > 160) return null;
 	const slots = [];
 	for (const s of x.slots) {
-		if (!isRecord$1(s) || !Number.isInteger(s.id) || !isBoundedNum(s.id, 0, 1e3)) return null;
+		if (!isRecord$2(s) || !Number.isInteger(s.id) || !isBoundedNum(s.id, 0, 1e3)) return null;
 		if (!isBoundedNum(s.x, 0, 40) || !isBoundedNum(s.y, 0, 40) || !isBoundedNum(s.floor, 0, 100)) return null;
 		if (typeof s.label !== "string" || typeof s.open !== "boolean") return null;
 		const label = s.label.replace(CONTROL_CHARS_RE, "").trim().slice(0, 24);
@@ -56750,7 +56777,7 @@ function parsePlaceView(x) {
 	}
 	const blocks = [];
 	for (const b of x.blocks) {
-		if (!isRecord$1(b) || !isBoundedNum(b.x, -1, 40) || !isBoundedNum(b.y, -1, 40)) return null;
+		if (!isRecord$2(b) || !isBoundedNum(b.x, -1, 40) || !isBoundedNum(b.y, -1, 40)) return null;
 		if (!isBoundedNum(b.w, 0, 40) || !isBoundedNum(b.h, 0, 40)) return null;
 		if (typeof b.m !== "string" || !MATERIAL_CODES.includes(b.m)) return null;
 		blocks.push({
@@ -56764,10 +56791,12 @@ function parsePlaceView(x) {
 	return {
 		endsAt: x.endsAt,
 		ms: x.ms,
+		...x.held ? { held: x.held } : {},
 		ready: {
 			p1: x.ready.p1,
 			p2: x.ready.p2
 		},
+		...shared ? { shared } : {},
 		rules: {
 			perSide: x.rules.perSide,
 			maxPerFloor: x.rules.maxPerFloor
@@ -56794,11 +56823,22 @@ var MENU_ACTIONS = [
 	"cpu"
 ];
 var CONTROL_CHARS_RE = /[\u0000-\u001F\u007F-\u009F]/g;
-function isRecord$1(x) {
+function isRecord$2(x) {
 	return typeof x === "object" && x !== null && !Array.isArray(x);
 }
 function isTeam(x) {
 	return x === "p1" || x === "p2";
+}
+function isSlot(x) {
+	return x === 0 || x === 1;
+}
+/** An optional slot in a message: absent is fine. */
+function isOptSlot(x) {
+	return x === void 0 || isSlot(x);
+}
+/** The place a view or event means (absent: 0). */
+function slotOf(x) {
+	return x.slot ?? 0;
 }
 function isRole(x) {
 	return x === "jumper" || x === "grenade" || x === "rocket" || x === "mortar";
@@ -56845,7 +56885,7 @@ function cleanName(raw) {
 	return Array.from(stripped).slice(0, 12).join("").trim();
 }
 function parseJoin(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	if (typeof x.name !== "string") return null;
 	const name = cleanName(x.name);
 	if (name.length === 0) return null;
@@ -56863,12 +56903,15 @@ function parseJoin(x) {
 		team: x.team
 	};
 }
+function parseSide(x) {
+	return isRecord$2(x) && isTeam(x.team) ? { team: x.team } : null;
+}
 function parseReady(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	return {};
 }
 function parseSelect(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	if (!isCleanNonEmptyString(x.soldierId, 64)) return null;
 	if (!isToyFlag(x.toy)) return null;
 	return {
@@ -56877,7 +56920,7 @@ function parseSelect(x) {
 	};
 }
 function parseAim(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	if (!isCleanNonEmptyString(x.soldierId, 64)) return null;
 	const { angleDeg, power } = x;
 	if (typeof angleDeg !== "number" || !Number.isFinite(angleDeg)) return null;
@@ -56893,7 +56936,7 @@ function parseAim(x) {
 	};
 }
 function parseCharge(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	if (!isCleanNonEmptyString(x.soldierId, 64)) return null;
 	const { height } = x;
 	if (typeof height !== "number" || !Number.isInteger(height)) return null;
@@ -56907,25 +56950,25 @@ function parseJump(x) {
 	return parseCharge(x);
 }
 function parseCancel(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	return {};
 }
 function parseFire(x) {
 	return parseAim(x);
 }
 function parseRematch(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	return {};
 }
 function parseCpu(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	if (x.level === null) return { level: null };
 	if (isCpuLevel(x.level)) return { level: x.level };
 	return null;
 }
 /** Valid when it names at least one known arena or twist and nothing unknown. */
 function parseSetup(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	if (x.arena !== void 0 && !isArena(x.arena)) return null;
 	if (x.twist !== void 0 && !isTwist(x.twist)) return null;
 	if (x.arena === void 0 && x.twist === void 0) return null;
@@ -56936,15 +56979,16 @@ function parseSetup(x) {
 }
 /** Valid when it names one known menu action; extra keys are dropped. */
 function parseMenu(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	if (!isMenuAction(x.action)) return null;
 	return { action: x.action };
 }
 function parsePause(x) {
-	if (!isRecord$1(x)) return null;
-	if (x.reason === "menu" && (isTeam(x.by) || x.by === "host")) return {
+	if (!isRecord$2(x)) return null;
+	if (x.reason === "menu" && (isTeam(x.by) || x.by === "host") && isOptSlot(x.slot)) return {
 		reason: "menu",
-		by: x.by
+		by: x.by,
+		...x.slot !== void 0 ? { slot: x.slot } : {}
 	};
 	if (x.reason === "left" && isTeam(x.team)) return {
 		reason: "left",
@@ -56953,7 +56997,7 @@ function parsePause(x) {
 	return null;
 }
 function parseJumpView(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	if (!isCleanNonEmptyString(x.soldierId, 64)) return null;
 	if (typeof x.stage !== "string" || !JUMP_STAGES.includes(x.stage)) return null;
 	if (typeof x.endsAt !== "number" || !Number.isFinite(x.endsAt) || x.endsAt < 0) return null;
@@ -56966,7 +57010,7 @@ function parseJumpView(x) {
 	};
 }
 function parseChaosCrateView(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	if (typeof x.x !== "number" || !Number.isFinite(x.x) || x.x < -20 || x.x > 60) return null;
 	if (typeof x.y !== "number" || !Number.isFinite(x.y) || x.y < -20 || x.y > 60) return null;
 	return {
@@ -56975,7 +57019,7 @@ function parseChaosCrateView(x) {
 	};
 }
 function parseChaosView(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	let twist;
 	if (x.twist === null) twist = null;
 	else if (isChaosTwist(x.twist)) twist = x.twist;
@@ -56997,11 +57041,11 @@ function parseChaosView(x) {
 	};
 }
 function parseHostHello(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	return {};
 }
 function parseSoldierView(x) {
-	if (!isRecord$1(x)) return null;
+	if (!isRecord$2(x)) return null;
 	if (!isCleanNonEmptyString(x.id, 64)) return null;
 	if (!isRole(x.role)) return null;
 	if (typeof x.hp !== "number" || !Number.isFinite(x.hp)) return null;
@@ -57018,52 +57062,52 @@ function parseSoldierView(x) {
 	};
 }
 function parsePlayerView(x) {
-	if (!isRecord$1(x)) return null;
-	if (!isTeam(x.team)) return null;
+	if (!isRecord$2(x)) return null;
+	if (!isTeam(x.team) || !isOptSlot(x.slot)) return null;
 	if (typeof x.name !== "string") return null;
-	const name = cleanName(x.name);
 	if (typeof x.connected !== "boolean") return null;
 	if (typeof x.ready !== "boolean") return null;
-	if (x.cpu !== void 0) {
-		if (!isCpuLevel(x.cpu)) return null;
-		return {
-			team: x.team,
-			name,
-			connected: x.connected,
-			ready: x.ready,
-			cpu: x.cpu
-		};
-	}
+	if (x.cpu !== void 0 && !isCpuLevel(x.cpu)) return null;
 	return {
 		team: x.team,
-		name,
+		...x.slot !== void 0 ? { slot: x.slot } : {},
+		name: cleanName(x.name),
 		connected: x.connected,
-		ready: x.ready
+		ready: x.ready,
+		...x.cpu !== void 0 ? { cpu: x.cpu } : {}
 	};
 }
 function parsePublicState(x) {
-	if (!isRecord$1(x)) return null;
-	if (x.v !== 4) return null;
+	if (!isRecord$2(x)) return null;
+	if (x.v !== 5) return null;
 	if (!isPhase(x.phase)) return null;
 	if (!isCleanNonEmptyString(x.room, 32)) return null;
-	if (!Array.isArray(x.players)) return null;
+	if (!Array.isArray(x.players) || x.players.length > 4) return null;
 	const players = [];
 	for (const item of x.players) {
 		const p = parsePlayerView(item);
-		if (!p) return null;
+		if (!p || players.some((q) => q.team === p.team && slotOf(q) === slotOf(p))) return null;
 		players.push(p);
 	}
 	let turn = null;
 	if (x.turn !== null) {
-		if (!isRecord$1(x.turn)) return null;
+		if (!isRecord$2(x.turn)) return null;
 		if (!isTeam(x.turn.team)) return null;
 		if (typeof x.turn.endsAt !== "number" || !Number.isFinite(x.turn.endsAt) || x.turn.endsAt < 0) return null;
+		if (!isOptSlot(x.turn.slot)) return null;
+		const next = x.turn.next;
+		if (next !== void 0 && (!isRecord$2(next) || !isSlot(next.p1) || !isSlot(next.p2))) return null;
 		turn = {
 			team: x.turn.team,
-			endsAt: x.turn.endsAt
+			...x.turn.slot !== void 0 ? { slot: x.turn.slot } : {},
+			endsAt: x.turn.endsAt,
+			...next !== void 0 ? { next: {
+				p1: next.p1,
+				p2: next.p2
+			} } : {}
 		};
 	}
-	if (!isRecord$1(x.squads)) return null;
+	if (!isRecord$2(x.squads)) return null;
 	if (!Array.isArray(x.squads.p1) || !Array.isArray(x.squads.p2)) return null;
 	const p1 = [];
 	for (const item of x.squads.p1) {
@@ -57081,7 +57125,7 @@ function parsePublicState(x) {
 	if (winner !== null && winner !== "draw" && !isTeam(winner)) return null;
 	let setup;
 	if (x.setup !== void 0) {
-		if (!isRecord$1(x.setup) || !isArena(x.setup.arena) || !isTwist(x.setup.twist)) return null;
+		if (!isRecord$2(x.setup) || !isArena(x.setup.arena) || !isTwist(x.setup.twist)) return null;
 		setup = {
 			arena: x.setup.arena,
 			twist: x.setup.twist
@@ -57114,7 +57158,7 @@ function parsePublicState(x) {
 	let lunch;
 	if (x.lunch !== void 0) {
 		const l = x.lunch;
-		if (!isRecord$1(l) || !isToy(l.toy) || !isRecord$1(l.left) || typeof l.left.p1 !== "boolean" || typeof l.left.p2 !== "boolean") return null;
+		if (!isRecord$2(l) || !isToy(l.toy) || !isRecord$2(l.left) || typeof l.left.p1 !== "boolean" || typeof l.left.p2 !== "boolean") return null;
 		lunch = {
 			toy: l.toy,
 			left: {
@@ -57123,8 +57167,17 @@ function parsePublicState(x) {
 			}
 		};
 	}
+	let finisher;
+	if (x.finisher !== void 0) {
+		const f = x.finisher;
+		if (!isRecord$2(f) || f.kind !== "triple" && f.kind !== "drop" || f.last !== void 0 && f.last !== true) return null;
+		finisher = {
+			kind: f.kind,
+			...f.last ? { last: true } : {}
+		};
+	}
 	return {
-		v: 4,
+		v: 5,
 		phase: x.phase,
 		room: x.room,
 		players,
@@ -57139,8 +57192,40 @@ function parsePublicState(x) {
 		...jump ? { jump } : {},
 		...chaos ? { chaos } : {},
 		...place ? { place } : {},
-		...lunch ? { lunch } : {}
+		...lunch ? { lunch } : {},
+		...finisher ? { finisher } : {}
 	};
+}
+var ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+var TICKET_RE = /^[A-Za-z0-9_-]{20,64}$/;
+var isPlayerId = (x) => typeof x === "string" && ID_RE.test(x);
+var isTicket = (x) => typeof x === "string" && TICKET_RE.test(x);
+var isRecord$1 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+/** At most four people, each on a place of their own; null when anything is off. */
+function people(x, seat) {
+	if (!Array.isArray(x) || x.length > 4) return null;
+	const out = [];
+	for (const r of x) {
+		if (!isRecord$1(r) || !isPlayerId(r.id) || typeof r.name !== "string" || typeof r.here !== "boolean") return null;
+		const { team, slot } = seat(r);
+		if (!isTeam(team) || !isSlot(slot)) return null;
+		if (out.some((p) => p.id === r.id || p.team === team && p.slot === slot)) return null;
+		out.push({
+			id: r.id,
+			name: cleanName(r.name) || "Player",
+			team,
+			slot,
+			here: r.here
+		});
+	}
+	return out;
+}
+/** Host page -> server 'host:console': the whole line-up. */
+function parseLineUp(x) {
+	return isRecord$1(x) ? people(x.players, (r) => ({
+		team: r.team,
+		slot: r.slot
+	})) : null;
 }
 // server/lan.ts
 var VIRTUAL_NAME = /^(docker|br-|veth|virbr|tun|tap|wg|tailscale|zt|vmnet|vboxnet|lxc|lxd|podman|cni|flannel|cali|kube|ham|utun|lo)/i;
@@ -57209,6 +57294,38 @@ function pickLanIp(nets, defaultIface = null) {
 function getLanIp() {
 	return pickLanIp(networkInterfaces(), readDefaultRouteIface()) ?? "127.0.0.1";
 }
+// server/tickets.ts
+var TICKET_MS = 3e4;
+/** One-time tickets for the console's players: random, short-lived, one per player and one use. */
+var Tickets = class {
+	open = /* @__PURE__ */ new Map();
+	now;
+	constructor(now) {
+		this.now = now;
+	}
+	/** A new ticket cancels the player's older one, so there are never more than there are players. */
+	issue(id) {
+		this.cancel(id);
+		const ticket = randomBytes(24).toString("base64url");
+		this.open.set(ticket, {
+			id,
+			until: this.now() + TICKET_MS
+		});
+		return ticket;
+	}
+	/** The player it was for, or null. Whatever the answer, this ticket never works again. */
+	use(ticket) {
+		const t = this.open.get(ticket);
+		this.open.delete(ticket);
+		return t && this.now() < t.until ? t.id : null;
+	}
+	cancel(id) {
+		for (const [ticket, t] of this.open) if (t.id === id) this.open.delete(ticket);
+	}
+	clear() {
+		this.open.clear();
+	}
+};
 // server/stats.ts
 var STATS_FILE = "stats.json";
 /** Most head-to-head pairs kept; the oldest pair is dropped first. */
@@ -57386,24 +57503,27 @@ var StatsStore = class {
 	* humans are the same player. Saves the file.
 	*/
 	record(result) {
-		const sides = ["p1", "p2"];
-		const human = (t) => result[t].cpu === void 0;
-		const humans = sides.filter(human);
+		const humans = ["p1", "p2"].filter((t) => result[t].cpu === void 0);
 		if (humans.length === 0) return false;
-		const keys = {};
-		for (const t of humans) {
-			const name = cleanName(result[t].name);
+		const who = /* @__PURE__ */ new Map();
+		for (const t of humans) for (const raw of result[t].mate === void 0 ? [result[t].name] : [result[t].name, result[t].mate]) {
+			const name = cleanName(raw);
 			if (!name) return false;
-			keys[t] = playerKey(name);
+			const k = playerKey(name);
+			const seen = who.get(k);
+			if (seen && seen.team !== t) return false;
+			if (!seen) who.set(k, {
+				name,
+				team: t
+			});
 		}
-		if (humans.length === 2 && keys.p1 === keys.p2) return false;
 		const now = this.now();
 		const vsPeople = humans.length === 2;
-		for (const t of humans) {
-			const k = keys[t];
+		const inc = (n) => Math.min(MAX_COUNT, n + 1);
+		for (const [k, { name, team }] of who) {
 			let p = this.players.get(k);
 			if (!p) {
-				this.makeRoom(new Set(Object.values(keys)));
+				this.makeRoom(new Set(who.keys()));
 				p = {
 					name: "",
 					games: 0,
@@ -57417,24 +57537,26 @@ var StatsStore = class {
 				};
 				this.players.set(k, p);
 			}
-			p.name = cleanName(result[t].name);
+			p.name = name;
 			p.last = now;
-			p.games = Math.min(MAX_COUNT, p.games + 1);
-			if (vsPeople) p.peopleGames = Math.min(MAX_COUNT, p.peopleGames + 1);
-			else p.cpuGames = Math.min(MAX_COUNT, p.cpuGames + 1);
-			if (result.winner === "draw") p.draws = Math.min(MAX_COUNT, p.draws + 1);
-			else if (result.winner === t) {
-				p.wins = Math.min(MAX_COUNT, p.wins + 1);
-				if (vsPeople) p.peopleWins = Math.min(MAX_COUNT, p.peopleWins + 1);
-				else p.cpuWins = Math.min(MAX_COUNT, p.cpuWins + 1);
+			p.games = inc(p.games);
+			if (vsPeople) p.peopleGames = inc(p.peopleGames);
+			else p.cpuGames = inc(p.cpuGames);
+			if (result.winner === "draw") p.draws = inc(p.draws);
+			else if (result.winner === team) {
+				p.wins = inc(p.wins);
+				if (vsPeople) p.peopleWins = inc(p.peopleWins);
+				else p.cpuWins = inc(p.cpuWins);
 			}
 		}
-		if (vsPeople) {
-			const id = pairId(keys.p1, keys.p2);
+		if (vsPeople && who.size === 2 && !result.teams && result.p1.mate === void 0 && result.p2.mate === void 0) {
+			const k1 = playerKey(result.p1.name);
+			const k2 = playerKey(result.p2.name);
+			const id = pairId(k1, k2);
 			let r = this.pairs.get(id);
 			if (!r) {
 				if (this.pairs.size >= 1e3) this.dropOldestPair();
-				const [a, b] = keys.p1 < keys.p2 ? [keys.p1, keys.p2] : [keys.p2, keys.p1];
+				const [a, b] = k1 < k2 ? [k1, k2] : [k2, k1];
 				r = {
 					a,
 					b,
@@ -57446,9 +57568,9 @@ var StatsStore = class {
 				this.pairs.set(id, r);
 			}
 			r.last = now;
-			if (result.winner === "draw") r.draws = Math.min(MAX_COUNT, r.draws + 1);
-			else if (keys[result.winner] === r.a) r.aWins = Math.min(MAX_COUNT, r.aWins + 1);
-			else r.bWins = Math.min(MAX_COUNT, r.bWins + 1);
+			if (result.winner === "draw") r.draws = inc(r.draws);
+			else if ((result.winner === "p1" ? k1 : k2) === r.a) r.aWins = inc(r.aWins);
+			else r.bWins = inc(r.bWins);
 		}
 		this.rev++;
 		this.save();
@@ -57516,29 +57638,30 @@ var StatsStore = class {
 	* host's last state (names of the current players); the CPU has no record.
 	*/
 	view(state) {
+		const blank = (name) => ({
+			name: cleanName(name),
+			wins: 0,
+			games: 0,
+			draws: 0,
+			peopleWins: 0,
+			peopleGames: 0,
+			cpuWins: 0,
+			cpuGames: 0
+		});
 		const seats = {};
-		const human = {};
+		const mates = {};
 		for (const p of state?.players ?? []) {
 			if (p.cpu !== void 0 || !p.name) continue;
-			human[p.team] = p.name;
-			const rec = this.player(p.name);
-			seats[p.team] = rec ?? {
-				name: cleanName(p.name),
-				wins: 0,
-				games: 0,
-				draws: 0,
-				peopleWins: 0,
-				peopleGames: 0,
-				cpuWins: 0,
-				cpuGames: 0
-			};
+			(seats[p.team] ? mates : seats)[p.team] = this.player(p.name) ?? blank(p.name);
 		}
+		const teams = mates.p1 !== void 0 || mates.p2 !== void 0;
 		const view = {
 			hall: this.hall(),
-			seats
+			seats,
+			...teams ? { mates } : {}
 		};
-		if (human.p1 && human.p2 && playerKey(human.p1) !== playerKey(human.p2)) {
-			const h = this.headToHead(human.p1, human.p2);
+		if (!teams && seats.p1 && seats.p2 && playerKey(seats.p1.name) !== playerKey(seats.p2.name)) {
+			const h = this.headToHead(seats.p1.name, seats.p2.name);
 			view.h2h = {
 				p1: h.a,
 				p2: h.b,
@@ -57561,18 +57684,36 @@ function viewOf(p) {
 	};
 }
 // server/index.ts
-var VERSION = "0.1.0+e097c5a";
+var VERSION = "0.1.0+5688910";
 var DEFAULT_PORT = 8090;
 var AIM_MAX_PER_SECOND = 30;
 var CPU_MAX_PER_SECOND = 5;
 var SETUP_MAX_PER_SECOND = 6;
 var MENU_MAX_PER_SECOND = 4;
 var PLACE_MAX_PER_SECOND = 8;
+var SIDE_MAX_PER_SECOND = 4;
 /** After a phone hands a seat to the CPU, hold it until the host's state shows the CPU there. */
 var CPU_CLAIM_MS = 2e3;
-/** Release a disconnected seat in lobby / results after this long (ms) so a new phone can join. */
+/**
+* A phone that only lost its connection (a locked screen) keeps its place this long (ms): no new phone gets it. After
+* that the place is open to others; in the lobby and on the results screen the seat is released altogether.
+*/
 var SEAT_RELEASE_MS = 2e4;
 var ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+var TEAM_IDS = ["p1", "p2"];
+function otherTeam(t) {
+	return t === "p1" ? "p2" : "p1";
+}
+/**
+* A name nobody else at the table has: phones that typed none all send "Player", and the TV and the turn lines would
+* not say who is meant. The second one becomes "Player 2", and so on (the stats follow these names too).
+*/
+function uniqueName(name, taken) {
+	const used = new Set(taken.map((n) => n.toLowerCase()));
+	let out = name;
+	for (let n = 2; used.has(out.toLowerCase()); n++) out = `${Array.from(name).slice(0, 10).join("").trim()} ${n}`;
+	return out;
+}
 function generateRoomCode() {
 	const bytes = randomBytes(4);
 	let code = "";
@@ -57585,9 +57726,9 @@ function generateToken() {
 /**
 * The result of a match that just finished, or null. The server records only what it can check itself: the host's
 * state went from a running phase straight to 'results' (a restart, a return to the lobby or an abandoned match
-* never gets there), the winner agrees with the squads, there is one player per team, and every human side is a
-* seat this server holds (its name comes from the seat, i.e. from the phone's validated join). Phones can't send
-* results at all.
+* never gets there), the winner agrees with the squads, and every human side has at least one seat this server holds
+* (names come from the seats, i.e. from the phones' validated joins). Someone who pressed Leave has no seat and is
+* not counted, but the match still isn't 1 against 1 then. Phones can't send results at all.
 */
 function finishedMatch(prevPhase, state, seatName) {
 	if (prevPhase !== "aiming" && prevPhase !== "resolving") return null;
@@ -57600,18 +57741,22 @@ function finishedMatch(prevPhase, state, seatName) {
 	const sides = { winner: state.winner };
 	for (const team of ["p1", "p2"]) {
 		const views = state.players.filter((p) => p.team === team);
-		if (views.length !== 1) return null;
-		const v = views[0];
-		const seat = seatName(team);
-		if (v.cpu !== void 0) {
-			if (seat !== null) return null;
+		const names = SLOTS.map((slot) => seatName(team, slot));
+		const cpu = views.find((v) => v.cpu !== void 0)?.cpu;
+		if (cpu !== void 0) {
+			if (views.length !== 1 || names.some((n) => n !== null)) return null;
 			sides[team] = {
 				name: "CPU",
-				cpu: v.cpu
+				cpu
 			};
 		} else {
-			if (seat === null) return null;
-			sides[team] = { name: seat };
+			const seated = views.map((v) => names[slotOf(v)]).filter((n) => n !== null);
+			if (seated.length === 0) return null;
+			sides[team] = {
+				name: seated[0],
+				...seated.length > 1 ? { mate: seated[1] } : {}
+			};
+			if (views.length > 1) sides.teams = true;
 		}
 	}
 	return sides;
@@ -57628,7 +57773,30 @@ function isLoopbackAddress(addr) {
 	if (!addr) return false;
 	return addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
 }
+/** Headers a proxy adds: whoever came through one is not at this PC, whatever address the proxy itself has. */
+var FORWARDED = [
+	"forwarded",
+	"x-forwarded-for",
+	"x-forwarded-host",
+	"x-real-ip",
+	"via"
+];
+/** A web page from elsewhere, open in this PC's browser, is not this PC's host page. Programs send no origin. */
+function isLocalOrigin(origin) {
+	if (origin === void 0) return true;
+	try {
+		return [
+			"localhost",
+			"127.0.0.1",
+			"[::1]"
+		].includes(new URL(origin).hostname);
+	} catch {
+		return false;
+	}
+}
 function isLoopbackSocket(socket) {
+	const { headers } = socket.handshake;
+	if (FORWARDED.some((name) => headers[name] !== void 0) || !isLocalOrigin(headers.origin)) return false;
 	const handshakeAddr = socket.handshake.address;
 	const connAddr = socket.conn.remoteAddress;
 	return isLoopbackAddress(handshakeAddr) || isLoopbackAddress(connAddr);
@@ -57648,14 +57816,20 @@ function createGameServer(options = {}) {
 	app.get("/health", (_req, res) => {
 		res.json({
 			ok: true,
-			version: VERSION
+			version: VERSION,
+			contract: 1
 		});
 	});
+	app.use((req, res, next) => {
+		const host = /^[\w.-]+$/.test(req.hostname ?? "") ? ` http://${req.hostname}:*` : "";
+		res.setHeader("Content-Security-Policy", `frame-ancestors 'self'${host}`);
+		next();
+	});
 	app.get("/", (_req, res) => {
-		res.sendFile(resolve(distDir, "phone", "index.html"));
+		res.sendFile("phone/index.html", { root: distDir });
 	});
 	app.get(["/host", "/host/"], (_req, res) => {
-		res.sendFile(resolve(distDir, "host", "index.html"));
+		res.sendFile("host/index.html", { root: distDir });
 	});
 	app.use(import_express.static(distDir));
 	let boundPort = requestedPort;
@@ -57665,75 +57839,142 @@ function createGameServer(options = {}) {
 	let firedThisTurn = false;
 	let jumpedThisTurn = false;
 	const seats = {
-		p1: null,
-		p2: null
+		p1: [null, null],
+		p2: [null, null]
 	};
-	const socketToTeam = /* @__PURE__ */ new Map();
+	const socketToSeat = /* @__PURE__ */ new Map();
 	const aimTimestamps = /* @__PURE__ */ new Map();
 	const cpuTimestamps = /* @__PURE__ */ new Map();
 	const setupTimestamps = /* @__PURE__ */ new Map();
 	const menuTimestamps = /* @__PURE__ */ new Map();
 	const placeTimestamps = /* @__PURE__ */ new Map();
+	const sideTimestamps = /* @__PURE__ */ new Map();
 	/** #19: each seat's own placement picks in the current 'placing' phase (re-sent privately to a rejoining phone). */
+	/** Inside Nexus Play: the host page gave the line-up, so only the console's players get a place, with a ticket. */
+	let consoleOn = false;
+	const tickets = new Tickets(now);
 	const placeDrafts = {
-		p1: null,
-		p2: null
+		p1: [null, null],
+		p2: [null, null]
 	};
 	const cpuClaimAt = {
 		p1: 0,
 		p2: 0
 	};
-	const releaseTimers = {
-		p1: null,
-		p2: null
-	};
+	let choosingSent = -1;
+	/** when the current 'placing' phase reached this server */
+	let placingSince = 0;
 	let statsSentKey = "";
+	let sidesSentKey = "";
 	function isMatchRunning() {
 		return lastState !== null && (lastState.phase === "placing" || lastState.phase === "aiming" || lastState.phase === "resolving");
 	}
-	/** A seated phone (re)joined: during placement it gets its own picks back (only its own, only to it). */
-	function sendOwnPlacement(socket, team) {
-		const draft = placeDrafts[team];
-		if (lastState?.phase === "placing" && draft) socket.emit("place:mine", draft);
+	const live = (seat) => seat !== null && seat.socketId !== null && seat.here !== false;
+	const sideLive = (team) => seats[team].some(live);
+	const allSeats = () => TEAM_IDS.flatMap((t) => seats[t]).filter((x) => x !== null);
+	const mateOf = (seat) => seats[seat.team][seat.slot === 0 ? 1 : 0];
+	/** A seated phone (re)joined: during placement it gets its own picks back, and its teammate's. */
+	function sendOwnPlacement(socket, seat) {
+		if (lastState?.phase !== "placing") return;
+		const own = placeDrafts[seat.team][seat.slot];
+		const mate = placeDrafts[seat.team][seat.slot === 0 ? 1 : 0];
+		if (own) socket.emit("place:mine", own);
+		if (mate) socket.emit("place:mate", mate);
 	}
-	function clearSeatRelease(team) {
-		const timer = releaseTimers[team];
-		if (timer !== null) {
-			clearTimeout(timer);
-			releaseTimers[team] = null;
+	function clearSeatRelease(seat) {
+		if (!seat || seat.releaseTimer === null) return;
+		clearTimeout(seat.releaseTimer);
+		seat.releaseTimer = null;
+	}
+	/** The seat is nobody's any more: its token stops working. */
+	function dropSeat(seat) {
+		clearSeatRelease(seat);
+		if (seats[seat.team][seat.slot] === seat) seats[seat.team][seat.slot] = null;
+	}
+	/** The hold is over. A running match keeps the seat for its phone until a new one takes it; else it is released. */
+	function releaseDisconnectedSeat(seat) {
+		clearSeatRelease(seat);
+		if (seats[seat.team][seat.slot] !== seat || seat.socketId !== null) return;
+		seat.held = false;
+		if (!isMatchRunning()) {
+			dropSeat(seat);
+			hostSocket?.emit("phone:leave", {
+				team: seat.team,
+				slot: seat.slot,
+				left: true
+			});
 		}
+		pushSides();
 	}
-	function releaseDisconnectedSeat(team, expected) {
-		clearSeatRelease(team);
-		if (isMatchRunning()) return;
-		const seat = seats[team];
-		if (seat !== expected || seat.socketId !== null) return;
-		seats[team] = null;
-		hostSocket?.emit("phone:leave", {
-			team,
-			left: true
-		});
+	/** The connection is gone: hold the place for its phone. */
+	function holdSeat(seat) {
+		clearSeatRelease(seat);
+		seat.disconnectedAt = now();
+		seat.held = true;
+		if (seatReleaseMs === 0) return releaseDisconnectedSeat(seat);
+		seat.releaseTimer = setTimeout(() => releaseDisconnectedSeat(seat), seatReleaseMs);
+		seat.releaseTimer.unref();
 	}
-	function scheduleSeatRelease(team) {
-		clearSeatRelease(team);
-		if (isMatchRunning()) return;
-		const seat = seats[team];
-		if (!seat || seat.socketId !== null) return;
-		const since = seat.disconnectedAt ?? now();
-		const delay = Math.max(0, seatReleaseMs - (now() - since));
-		if (delay === 0) {
-			releaseDisconnectedSeat(team, seat);
-			return;
-		}
-		const timer = setTimeout(() => releaseDisconnectedSeat(team, seat), delay);
-		timer.unref();
-		releaseTimers[team] = timer;
-	}
+	/** Back in the lobby or on the results screen: seats whose hold ran out during the match are released now. */
 	function syncSeatReleases() {
-		for (const team of ["p1", "p2"]) if (isMatchRunning()) clearSeatRelease(team);
-		else {
-			const seat = seats[team];
-			if (seat && seat.socketId === null && releaseTimers[team] === null) scheduleSeatRelease(team);
+		if (consoleOn || isMatchRunning()) return;
+		for (const seat of allSeats()) if (seat.socketId === null && !seat.held) releaseDisconnectedSeat(seat);
+	}
+	/** The last host state has a player of the match on this place. */
+	const inMatch = (team, slot) => lastState?.players.some((p) => p.team === team && slotOf(p) === slot) === true;
+	/**
+	* The place a new phone gets on this side now, or null; never one that is held for a dropped phone. In the lobby and
+	* on the results screen any other place without a phone; while a match runs only one that was in it and lost its
+	* player, or any when the whole side is gone and none of its places is held.
+	*/
+	function freeSlot(team) {
+		const open = SLOTS.filter((slot) => !live(seats[team][slot]) && !seats[team][slot]?.held);
+		if (open.length === 0 || cpuHoldsSeat(team)) return null;
+		if (!isMatchRunning()) return open.find((slot) => seats[team][slot] === null) ?? open[0];
+		const own = open.find((slot) => inMatch(team, slot));
+		if (own !== void 0) return own;
+		return sideLive(team) || seats[team].some((s) => s?.held) ? null : open[0];
+	}
+	/** When the first held place opens to a new phone (server clock), or 0 if none will. */
+	function heldUntil() {
+		const ends = allSeats().filter((s) => s.held && !cpuHoldsSeat(s.team)).filter((s) => !isMatchRunning() || !sideLive(s.team) || inMatch(s.team, s.slot)).map((s) => s.disconnectedAt + seatReleaseMs);
+		return ends.length > 0 ? Math.min(...ends) : 0;
+	}
+	function sidesView() {
+		const of = (f) => ({
+			p1: f("p1"),
+			p2: f("p2")
+		});
+		const until = heldUntil();
+		const freeCount = (t) => {
+			if (cpuHoldsSeat(t) || freeSlot(t) === null) return 0;
+			return isMatchRunning() ? 1 : seats[t].filter((x) => !live(x) && !x?.held).length;
+		};
+		return {
+			names: of((t) => cpuHoldsSeat(t) ? ["CPU"] : seats[t].filter((x) => x !== null).map((x) => x.name)),
+			free: of(freeCount),
+			running: isMatchRunning(),
+			...until > 0 ? { heldMs: Math.max(1, Math.ceil(until - now())) } : {}
+		};
+	}
+	/** Phones without a seat see who sits where; the host hears how many of them could still take a place (lobby). */
+	function pushSides() {
+		const view = sidesView();
+		const key = JSON.stringify([
+			view.names,
+			view.free,
+			view.running,
+			heldUntil()
+		]);
+		if (key !== sidesSentKey) {
+			sidesSentKey = key;
+			io.to("watchers").emit("sides", view);
+		}
+		const watching = io.sockets.adapter.rooms.get("watchers")?.size ?? 0;
+		const count = lastState?.phase !== "lobby" ? 0 : consoleOn ? allSeats().filter((s) => s.here && s.socketId === null).length : Math.min(watching, view.free.p1 + view.free.p2);
+		if (count !== choosingSent) {
+			choosingSent = count;
+			hostSocket?.emit("phone:choosing", { count });
 		}
 	}
 	/** Sends the stats view to the host when it changed (or always, with force). */
@@ -57753,8 +57994,9 @@ function createGameServer(options = {}) {
 	function getLanUrl() {
 		return `http://${lanIp}:${getPort()}/`;
 	}
-	function isActiveTurn(team) {
-		return lastState !== null && lastState.phase === "aiming" && lastState.pause === void 0 && lastState.turn !== null && lastState.turn.team === team;
+	/** This phone's turn: its side's, and its own in the side's rotation (#35). */
+	function isActiveTurn(seat) {
+		return lastState !== null && lastState.phase === "aiming" && lastState.pause === void 0 && lastState.turn !== null && lastState.turn.team === seat.team && slotOf(lastState.turn) === seat.slot;
 	}
 	/** The soldier as the last host state shows it (only the team's own squad). */
 	function soldierOf(team, soldierId) {
@@ -57802,21 +58044,131 @@ function createGameServer(options = {}) {
 		return lastState !== null && lastState.phase !== "lobby" && lastState.players.some((p) => p.team === team && p.cpu !== void 0);
 	}
 	function forgetSocket(socketId) {
-		socketToTeam.delete(socketId);
+		socketToSeat.delete(socketId);
+		sideTimestamps.delete(socketId);
 		aimTimestamps.delete(socketId);
 		cpuTimestamps.delete(socketId);
 		setupTimestamps.delete(socketId);
 		placeTimestamps.delete(socketId);
 	}
+	/** `name`, made different from every other seat's (`own` is the seat that is being named, or replaced). */
+	const nameFor = (name, own) => uniqueName(name, allSeats().filter((s) => s !== own).map((s) => s.name));
+	/** The state for one phone that just sat down: the placing countdown starts from what is left, not from the top. */
+	function stateForJoiner(state) {
+		if (!state.place) return state;
+		return {
+			...state,
+			place: {
+				...state.place,
+				ms: Math.max(0, state.place.ms - (now() - placingSince))
+			}
+		};
+	}
 	function findSeatByToken(token) {
-		if (seats.p1 && seats.p1.token === token) return seats.p1;
-		if (seats.p2 && seats.p2.token === token) return seats.p2;
-		return null;
+		return allSeats().find((seat) => seat.token === token) ?? null;
+	}
+	/** This place is somebody else's now, or nobody's: its phone is told, and its token stops working. */
+	function evict(seat) {
+		if (seat.player !== void 0) tickets.cancel(seat.player);
+		dropSeat(seat);
+		if (seat.socketId === null) return;
+		const phone = io.sockets.sockets.get(seat.socketId);
+		forgetSocket(seat.socketId);
+		seat.socketId = null;
+		phone?.leave("phones");
+		phone?.emit("unseated", {});
+	}
+	/** The host page is gone, or opened by itself: the console's players have nothing to play in. */
+	function endConsole() {
+		if (!consoleOn) return;
+		consoleOn = false;
+		for (const seat of allSeats()) evict(seat);
+		tickets.clear();
+		lastState = null;
+		currentTurnKey = null;
+	}
+	/** The console's line-up is complete each time: whoever isn't in it loses the place, whoever moved is told. */
+	function setLineUp(players) {
+		if (!consoleOn) {
+			for (const seat of allSeats()) {
+				hostSocket?.emit("phone:leave", {
+					team: seat.team,
+					slot: seat.slot,
+					left: true
+				});
+				evict(seat);
+			}
+			consoleOn = true;
+		}
+		const before = allSeats();
+		const wanted = (seat) => players.find((p) => p.id === seat.player);
+		for (const seat of before) {
+			const p = wanted(seat);
+			if (p && p.team === seat.team && p.slot === seat.slot) continue;
+			hostSocket?.emit("phone:leave", {
+				team: seat.team,
+				slot: seat.slot,
+				left: true
+			});
+			if (p) seats[seat.team][seat.slot] = null;
+			else evict(seat);
+		}
+		for (const p of players) {
+			const old = before.find((s) => s.player === p.id);
+			if (!old) {
+				seats[p.team][p.slot] = {
+					team: p.team,
+					slot: p.slot,
+					token: generateToken(),
+					name: "",
+					socketId: null,
+					ready: false,
+					disconnectedAt: null,
+					held: false,
+					releaseTimer: null,
+					player: p.id,
+					here: p.here
+				};
+				seats[p.team][p.slot].name = nameFor(p.name, seats[p.team][p.slot]);
+				continue;
+			}
+			const moved = old.team !== p.team || old.slot !== p.slot;
+			const wasLive = live(old);
+			Object.assign(old, {
+				team: p.team,
+				slot: p.slot,
+				here: p.here
+			});
+			seats[p.team][p.slot] = old;
+			if (moved && old.socketId) io.to(old.socketId).emit("seat", {
+				team: p.team,
+				slot: p.slot
+			});
+			if (live(old) && (moved || !wasLive)) hostSocket?.emit("phone:join", {
+				team: p.team,
+				slot: p.slot,
+				name: old.name
+			});
+			else if (!live(old) && wasLive && !moved) hostSocket?.emit("phone:leave", {
+				team: p.team,
+				slot: p.slot
+			});
+		}
+		pushSides();
 	}
 	io.on("connection", (socket) => {
+		/** The seat this phone holds right now. */
+		const mySeat = () => socketToSeat.get(socket.id) ?? null;
+		socket.on("watch", () => {
+			if (mySeat() || socket === hostSocket) return;
+			socket.join("watchers");
+			socket.emit("sides", sidesView());
+			pushSides();
+		});
 		socket.on("host:hello", async (raw, ack) => {
 			if (!isLoopbackSocket(socket)) return;
 			if (!parseHostHello(raw ?? {})) return;
+			endConsole();
 			hostSocket = socket;
 			const joinUrl = getLanUrl();
 			const qrSvg = await import_lib.toString(joinUrl, {
@@ -57833,13 +58185,15 @@ function createGameServer(options = {}) {
 				qrSvg
 			});
 			pushStats(true);
+			choosingSent = -1;
+			pushSides();
 		});
 		socket.on("host:state", (raw) => {
 			if (!isLoopbackSocket(socket) || socket !== hostSocket) return;
 			const state = parsePublicState(raw);
 			if (!state) return;
 			if (state.phase === "aiming" && state.turn !== null) {
-				const key = `${state.turn.team}:${state.turn.endsAt}`;
+				const key = `${state.turn.team}:${slotOf(state.turn)}:${state.turn.endsAt}`;
 				if (key !== currentTurnKey) {
 					currentTurnKey = key;
 					firedThisTurn = false;
@@ -57850,13 +58204,84 @@ function createGameServer(options = {}) {
 				firedThisTurn = false;
 				jumpedThisTurn = false;
 			}
-			if (state.phase !== "placing" || lastState?.phase !== "placing") placeDrafts.p1 = placeDrafts.p2 = null;
-			const result = finishedMatch(lastState?.phase ?? null, state, (t) => seats[t]?.name ?? null);
+			if (state.place && state.place.endsAt !== lastState?.place?.endsAt) placingSince = now();
+			if (state.phase !== "placing" || lastState?.phase !== "placing") {
+				placeDrafts.p1 = [null, null];
+				placeDrafts.p2 = [null, null];
+			}
+			const result = finishedMatch(lastState?.phase ?? null, state, (t, slot) => seats[t][slot]?.name ?? null);
 			lastState = state;
 			if (result) stats.record(result);
 			io.to("phones").emit("state", state);
 			pushStats();
 			syncSeatReleases();
+			pushSides();
+		});
+		socket.on("host:console", (raw, ack) => {
+			if (!isLoopbackSocket(socket) || socket !== hostSocket) return;
+			const players = parseLineUp(raw);
+			if (players) setLineUp(players);
+			if (typeof ack === "function") ack({ ok: players !== null });
+		});
+		socket.on("host:ticket", (raw, ack) => {
+			if (!isLoopbackSocket(socket) || socket !== hostSocket || typeof ack !== "function") return;
+			const id = raw?.id;
+			ack({ ticket: consoleOn && isPlayerId(id) && allSeats().some((s) => s.player === id) ? tickets.issue(id) : null });
+		});
+		/** This phone has this seat from now on; an older connection to it is closed. */
+		function occupy(seat) {
+			const prevSocketId = seat.socketId;
+			if (prevSocketId && prevSocketId !== socket.id) {
+				forgetSocket(prevSocketId);
+				const prevSocket = io.sockets.sockets.get(prevSocketId);
+				if (prevSocket) {
+					prevSocket.leave("phones");
+					prevSocket.disconnect(true);
+				}
+			}
+			clearSeatRelease(seat);
+			seat.socketId = socket.id;
+			seat.disconnectedAt = null;
+			seat.held = false;
+		}
+		function sit(seat, respond) {
+			socketToSeat.set(socket.id, seat);
+			socket.leave("watchers");
+			socket.join("phones");
+			if (live(seat)) hostSocket?.emit("phone:join", {
+				team: seat.team,
+				slot: seat.slot,
+				name: seat.name
+			});
+			respond({
+				ok: true,
+				team: seat.team,
+				slot: seat.slot,
+				token: seat.token
+			});
+			if (lastState) socket.emit("state", stateForJoiner(lastState));
+			sendOwnPlacement(socket, seat);
+			pushSides();
+		}
+		socket.on("ticket", (raw, ack) => {
+			const respond = (res) => {
+				if (typeof ack === "function") ack(res);
+			};
+			const ticket = raw?.ticket;
+			const id = consoleOn && isTicket(ticket) ? tickets.use(ticket) : null;
+			const seat = id === null ? void 0 : allSeats().find((s) => s.player === id);
+			if (!seat) return respond({
+				ok: false,
+				reason: "bad_ticket"
+			});
+			const current = mySeat();
+			if (current && current !== seat) return respond({
+				ok: false,
+				reason: "bad_ticket"
+			});
+			occupy(seat);
+			seat.token = generateToken();
+			sit(seat, respond);
 		});
 		socket.on("join", (raw, ack) => {
 			const respond = (res) => {
@@ -57870,56 +58295,27 @@ function createGameServer(options = {}) {
 				});
 				return;
 			}
+			if (consoleOn) {
+				const mine = msg.token ? findSeatByToken(msg.token) : null;
+				if (!mine) return respond({
+					ok: false,
+					reason: "console_only"
+				});
+				occupy(mine);
+				return sit(mine, respond);
+			}
 			if (msg.token) {
 				const existing = findSeatByToken(msg.token);
 				if (existing) {
-					const prevSocketId = existing.socketId;
-					if (prevSocketId && prevSocketId !== socket.id) {
-						forgetSocket(prevSocketId);
-						const prevSocket = io.sockets.sockets.get(prevSocketId);
-						if (prevSocket) {
-							prevSocket.leave("phones");
-							prevSocket.disconnect(true);
-						}
-					}
-					clearSeatRelease(existing.team);
-					existing.socketId = socket.id;
-					existing.disconnectedAt = null;
-					existing.name = msg.name;
-					socketToTeam.set(socket.id, existing.team);
-					socket.join("phones");
-					hostSocket?.emit("phone:join", {
-						team: existing.team,
-						name: existing.name
-					});
-					respond({
-						ok: true,
-						team: existing.team,
-						token: existing.token
-					});
-					if (lastState) socket.emit("state", lastState);
-					sendOwnPlacement(socket, existing.team);
-					return;
+					occupy(existing);
+					existing.name = nameFor(msg.name, existing);
+					return sit(existing, respond);
 				}
 			}
-			const currentTeam = socketToTeam.get(socket.id);
-			if (currentTeam) {
-				const seat = seats[currentTeam];
-				if (seat) {
-					seat.name = msg.name;
-					hostSocket?.emit("phone:join", {
-						team: seat.team,
-						name: seat.name
-					});
-					respond({
-						ok: true,
-						team: seat.team,
-						token: seat.token
-					});
-					if (lastState) socket.emit("state", lastState);
-					sendOwnPlacement(socket, seat.team);
-					return;
-				}
+			const current = mySeat();
+			if (current) {
+				current.name = nameFor(msg.name, current);
+				return sit(current, respond);
 			}
 			if (cpuHoldsSeat(msg.team)) {
 				respond({
@@ -57928,76 +58324,135 @@ function createGameServer(options = {}) {
 				});
 				return;
 			}
-			const wanted = seats[msg.team];
-			if (wanted !== null && wanted.socketId !== null) {
-				const otherSeat = seats[msg.team === "p1" ? "p2" : "p1"];
+			const slot = freeSlot(msg.team);
+			if (slot === null) {
 				respond({
 					ok: false,
-					reason: otherSeat !== null && otherSeat.socketId !== null ? "room_full" : "team_taken"
+					reason: allSeats().filter(live).length >= 4 ? "room_full" : isMatchRunning() ? "match_running" : "side_full"
 				});
 				return;
 			}
-			clearSeatRelease(msg.team);
-			const token = generateToken();
+			clearSeatRelease(seats[msg.team][slot]);
 			const seat = {
 				team: msg.team,
-				token,
-				name: msg.name,
+				slot,
+				token: generateToken(),
+				name: nameFor(msg.name, seats[msg.team][slot]),
 				socketId: socket.id,
 				ready: false,
-				disconnectedAt: null
+				disconnectedAt: null,
+				held: false,
+				releaseTimer: null
 			};
-			seats[msg.team] = seat;
-			socketToTeam.set(socket.id, msg.team);
-			socket.join("phones");
-			hostSocket?.emit("phone:join", {
+			seats[msg.team][slot] = seat;
+			sit(seat, respond);
+		});
+		socket.on("side", (raw, ack) => {
+			const respond = (res) => {
+				if (typeof ack === "function") ack(res);
+			};
+			const seat = mySeat();
+			if (!seat) return respond({
+				ok: false,
+				reason: "not_seated"
+			});
+			if (consoleOn) return respond({
+				ok: false,
+				reason: "console_only"
+			});
+			if (!allowRate(sideTimestamps, socket.id, SIDE_MAX_PER_SECOND, now())) return respond({
+				ok: false,
+				reason: "rate_limited"
+			});
+			const msg = parseSide(raw);
+			if (!msg) return respond({
+				ok: false,
+				reason: "invalid_payload"
+			});
+			if (lastState?.phase !== "lobby") return respond({
+				ok: false,
+				reason: "not_now"
+			});
+			if (msg.team === seat.team) return respond({
+				ok: true,
 				team: seat.team,
-				name: seat.name
+				slot: seat.slot
+			});
+			if (now() - cpuClaimAt[msg.team] < CPU_CLAIM_MS) return respond({
+				ok: false,
+				reason: "cpu_seat"
+			});
+			const slot = freeSlot(msg.team);
+			if (slot === null) return respond({
+				ok: false,
+				reason: "side_full"
+			});
+			const ghost = seats[msg.team][slot];
+			if (ghost) dropSeat(ghost);
+			const from = {
+				team: seat.team,
+				slot: seat.slot
+			};
+			seats[from.team][from.slot] = null;
+			seat.team = msg.team;
+			seat.slot = slot;
+			seats[msg.team][slot] = seat;
+			hostSocket?.emit("phone:side", {
+				...from,
+				to: {
+					team: seat.team,
+					slot
+				}
 			});
 			respond({
 				ok: true,
 				team: seat.team,
-				token: seat.token
+				slot
 			});
-			if (lastState) socket.emit("state", lastState);
+			pushSides();
 		});
 		socket.on("ready", (raw) => {
-			const team = socketToTeam.get(socket.id);
-			if (!team) return;
+			const seat = mySeat();
+			if (!seat) return;
+			const { team, slot } = seat;
 			if (!parseReady(raw ?? {})) return;
-			const seat = seats[team];
-			if (seat) seat.ready = true;
-			hostSocket?.emit("phone:ready", { team });
+			seat.ready = true;
+			hostSocket?.emit("phone:ready", {
+				team,
+				slot
+			});
 		});
 		socket.on("cpu", (raw) => {
-			const team = socketToTeam.get(socket.id);
-			if (!team) return;
+			const seat = mySeat();
+			if (!seat) return;
+			const { team, slot } = seat;
 			if (lastState === null || lastState.phase !== "lobby") return;
-			const other = team === "p1" ? "p2" : "p1";
-			const otherSeat = seats[other];
-			if (otherSeat !== null && otherSeat.socketId !== null) return;
+			const other = otherTeam(team);
+			if (consoleOn ? seats[other].some((s) => s !== null) : sideLive(other)) return;
 			if (!allowCpu(socket.id, now())) return;
 			const msg = parseCpu(raw);
 			if (!msg) return;
-			if (otherSeat !== null && msg.level !== null) {
-				clearSeatRelease(other);
-				seats[other] = null;
+			if (msg.level !== null) {
+				for (const ghost of seats[other]) if (ghost) dropSeat(ghost);
 				cpuClaimAt[other] = now();
 			}
 			hostSocket?.emit("phone:cpu", {
 				team,
+				slot,
 				level: msg.level
 			});
 		});
 		socket.on("setup", (raw) => {
-			const team = socketToTeam.get(socket.id);
-			if (!team) return;
+			const seat = mySeat();
+			if (!seat) return;
+			const { team, slot } = seat;
 			if (lastState === null || lastState.phase !== "lobby" && lastState.phase !== "results") return;
 			if (!allowRate(setupTimestamps, socket.id, SETUP_MAX_PER_SECOND, now())) return;
 			const msg = parseSetup(raw);
 			if (!msg) return;
 			hostSocket?.emit("phone:setup", {
 				team,
+				slot,
 				...msg
 			});
 		});
@@ -58005,11 +58460,12 @@ function createGameServer(options = {}) {
 			const respond = (res) => {
 				if (typeof ack === "function") ack(res);
 			};
-			const team = socketToTeam.get(socket.id);
-			if (!team || seats[team]?.socketId !== socket.id) return respond({
+			const seat = mySeat();
+			if (!seat || seat.socketId !== socket.id) return respond({
 				ok: false,
 				reason: "not_seated"
 			});
+			const { team, slot } = seat;
 			if (!allowRate(placeTimestamps, socket.id, PLACE_MAX_PER_SECOND, now())) return respond({
 				ok: false,
 				reason: "rate_limited"
@@ -58024,18 +58480,22 @@ function createGameServer(options = {}) {
 				ok: false,
 				reason: "not_now"
 			});
-			if (place.ready[team] || placeDrafts[team]?.ready) return respond({
+			if (place.ready[team] || placeDrafts[team][slot]?.ready) return respond({
 				ok: false,
 				reason: "locked"
 			});
-			const bad = checkPlacement(msg.picks, place, msg.ready);
+			const roles = placeRoles(place.rules, place.shared?.[team] === true, slot);
+			const bad = checkOwnPlacement(msg.picks, placeDrafts[team][slot === 0 ? 1 : 0]?.picks ?? [], place, roles, msg.ready);
 			if (bad) return respond({
 				ok: false,
 				reason: bad
 			});
-			placeDrafts[team] = msg;
+			placeDrafts[team][slot] = msg;
+			const mate = mateOf(seat);
+			if (mate?.socketId) io.to(mate.socketId).emit("place:mate", msg);
 			hostSocket?.emit("phone:place", {
 				team,
+				slot,
 				picks: msg.picks,
 				ready: msg.ready
 			});
@@ -58045,11 +58505,16 @@ function createGameServer(options = {}) {
 			const respond = (res) => {
 				if (typeof ack === "function") ack(res);
 			};
-			const team = socketToTeam.get(socket.id);
-			if (!team) return respond({
+			const seat = mySeat();
+			if (!seat) return respond({
 				ok: false,
 				reason: "not_seated"
 			});
+			if (consoleOn) return respond({
+				ok: false,
+				reason: "console_only"
+			});
+			const { team, slot } = seat;
 			if (!allowRate(menuTimestamps, socket.id, MENU_MAX_PER_SECOND, now())) return respond({
 				ok: false,
 				reason: "rate_limited"
@@ -58062,21 +58527,20 @@ function createGameServer(options = {}) {
 			const phase = lastState?.phase ?? null;
 			const running = phase === "aiming" || phase === "resolving";
 			const pause = lastState?.pause;
-			const other = team === "p1" ? "p2" : "p1";
+			const other = otherTeam(team);
 			let allowed = false;
 			switch (msg.action) {
-				case "leave": {
-					clearSeatRelease(team);
-					const seat = seats[team];
-					if (seat && seat.socketId === socket.id) seats[team] = null;
+				case "leave":
+					dropSeat(seat);
 					forgetSocket(socket.id);
 					socket.leave("phones");
 					hostSocket?.emit("phone:leave", {
 						team,
+						slot,
 						left: true
 					});
+					pushSides();
 					return respond({ ok: true });
-				}
 				case "pause":
 					allowed = running && pause === void 0;
 					break;
@@ -58089,18 +58553,12 @@ function createGameServer(options = {}) {
 				case "lobby":
 					allowed = phase !== null && phase !== "lobby";
 					break;
-				case "cpu": {
-					const otherSeat = seats[other];
-					allowed = phase !== null && phase !== "lobby" && !cpuHoldsSeat(other) && (otherSeat === null || otherSeat.socketId === null);
+				case "cpu":
+					allowed = phase !== null && phase !== "lobby" && !cpuHoldsSeat(other) && !sideLive(other);
 					if (allowed) {
-						if (otherSeat !== null) {
-							clearSeatRelease(other);
-							seats[other] = null;
-						}
+						for (const ghost of seats[other]) if (ghost) dropSeat(ghost);
 						cpuClaimAt[other] = now();
 					}
-					break;
-				}
 			}
 			if (!allowed) return respond({
 				ok: false,
@@ -58108,29 +58566,34 @@ function createGameServer(options = {}) {
 			});
 			hostSocket?.emit("phone:menu", {
 				team,
+				slot,
 				action: msg.action
 			});
 			respond({ ok: true });
 		});
 		socket.on("select", (raw) => {
-			const team = socketToTeam.get(socket.id);
-			if (!team || !isActiveTurn(team)) return;
+			const seat = mySeat();
+			if (!seat || !isActiveTurn(seat)) return;
+			const { team, slot } = seat;
 			const msg = parseSelect(raw);
 			if (!msg) return;
 			hostSocket?.emit("phone:select", {
 				team,
+				slot,
 				soldierId: msg.soldierId,
 				...msg.toy ? { toy: true } : {}
 			});
 		});
 		socket.on("aim", (raw) => {
-			const team = socketToTeam.get(socket.id);
-			if (!team || !isActiveTurn(team)) return;
+			const seat = mySeat();
+			if (!seat || !isActiveTurn(seat)) return;
+			const { team, slot } = seat;
 			if (!allowAim(socket.id, now())) return;
 			const msg = parseAim(raw);
 			if (!msg || !aimAllowed(team, msg.soldierId, msg.angleDeg, msg.toy)) return;
 			hostSocket?.emit("phone:aim", {
 				team,
+				slot,
 				soldierId: msg.soldierId,
 				angleDeg: msg.angleDeg,
 				power: msg.power,
@@ -58138,20 +58601,26 @@ function createGameServer(options = {}) {
 			});
 		});
 		socket.on("cancel", (raw) => {
-			const team = socketToTeam.get(socket.id);
-			if (!team || !isActiveTurn(team)) return;
+			const seat = mySeat();
+			if (!seat || !isActiveTurn(seat)) return;
+			const { team, slot } = seat;
 			if (!parseCancel(raw ?? {})) return;
-			hostSocket?.emit("phone:cancel", { team });
+			hostSocket?.emit("phone:cancel", {
+				team,
+				slot
+			});
 		});
 		socket.on("fire", (raw) => {
-			const team = socketToTeam.get(socket.id);
-			if (!team || !isActiveTurn(team)) return;
+			const seat = mySeat();
+			if (!seat || !isActiveTurn(seat)) return;
+			const { team, slot } = seat;
 			if (firedThisTurn) return;
 			const msg = parseFire(raw);
 			if (!msg || !aimAllowed(team, msg.soldierId, msg.angleDeg, msg.toy)) return;
 			firedThisTurn = true;
 			hostSocket?.emit("phone:fire", {
 				team,
+				slot,
 				soldierId: msg.soldierId,
 				angleDeg: msg.angleDeg,
 				power: msg.power,
@@ -58159,53 +58628,67 @@ function createGameServer(options = {}) {
 			});
 		});
 		socket.on("charge", (raw) => {
-			const team = socketToTeam.get(socket.id);
-			if (!team || !isActiveTurn(team)) return;
+			const seat = mySeat();
+			if (!seat || !isActiveTurn(seat)) return;
+			const { team, slot } = seat;
 			if (!allowAim(socket.id, now())) return;
 			const msg = parseCharge(raw);
 			if (!msg || !jumpAllowed(team, msg.soldierId)) return;
 			hostSocket?.emit("phone:charge", {
 				team,
+				slot,
 				soldierId: msg.soldierId,
 				height: msg.height
 			});
 		});
 		socket.on("jump", (raw) => {
-			const team = socketToTeam.get(socket.id);
-			if (!team || !isActiveTurn(team)) return;
+			const seat = mySeat();
+			if (!seat || !isActiveTurn(seat)) return;
+			const { team, slot } = seat;
 			if (jumpedThisTurn) return;
 			const msg = parseJump(raw);
 			if (!msg || !jumpAllowed(team, msg.soldierId)) return;
 			jumpedThisTurn = true;
 			hostSocket?.emit("phone:jump", {
 				team,
+				slot,
 				soldierId: msg.soldierId,
 				height: msg.height
 			});
 		});
 		socket.on("rematch", (raw) => {
-			const team = socketToTeam.get(socket.id);
-			if (!team) return;
+			const seat = mySeat();
+			if (!seat) return;
+			const { team, slot } = seat;
 			if (!parseRematch(raw ?? {})) return;
-			hostSocket?.emit("phone:rematch", { team });
+			hostSocket?.emit("phone:rematch", {
+				team,
+				slot
+			});
 		});
 		socket.on("disconnect", () => {
 			aimTimestamps.delete(socket.id);
 			cpuTimestamps.delete(socket.id);
 			setupTimestamps.delete(socket.id);
 			menuTimestamps.delete(socket.id);
-			if (socket === hostSocket) hostSocket = null;
-			const team = socketToTeam.get(socket.id);
-			if (team) {
-				socketToTeam.delete(socket.id);
-				const seat = seats[team];
-				if (seat && seat.socketId === socket.id) {
+			if (socket === hostSocket) {
+				hostSocket = null;
+				endConsole();
+			}
+			sideTimestamps.delete(socket.id);
+			const seat = mySeat();
+			if (seat) {
+				socketToSeat.delete(socket.id);
+				if (seat.socketId === socket.id) {
 					seat.socketId = null;
-					seat.disconnectedAt = now();
-					hostSocket?.emit("phone:leave", { team });
-					scheduleSeatRelease(team);
+					if (seat.here !== false) hostSocket?.emit("phone:leave", {
+						team: seat.team,
+						slot: seat.slot
+					});
+					if (!consoleOn) holdSeat(seat);
 				}
 			}
+			pushSides();
 		});
 	});
 	function start() {
@@ -58219,8 +58702,7 @@ function createGameServer(options = {}) {
 		});
 	}
 	function close() {
-		clearSeatRelease("p1");
-		clearSeatRelease("p2");
+		for (const seat of allSeats()) clearSeatRelease(seat);
 		return new Promise((resolveClose) => {
 			io.close(() => {
 				httpServer.close(() => resolveClose());
@@ -58254,4 +58736,4 @@ if ((process.argv[1] ? resolve(process.argv[1]) : "") === import.meta.filename) 
 	process.on("SIGTERM", shutdown);
 	process.on("SIGINT", shutdown);
 }
-export { SEAT_RELEASE_MS, createGameServer, finishedMatch };
+export { SEAT_RELEASE_MS, createGameServer, finishedMatch, uniqueName };
