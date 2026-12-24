@@ -244,6 +244,18 @@ def _icon(cr, kind, cx, cy, s):
         cr.stroke()
         cr.arc(cx, y0 + h, s * 0.17, math.pi, 0)
         cr.stroke()
+    elif kind == "nexus-play":   # a hexagon with a play triangle
+        for i in range(6):
+            a = math.radians(60 * i - 90)
+            cr.line_to(cx + s * 0.78 * math.cos(a), cy + s * 0.78 * math.sin(a))
+        cr.close_path()
+        cr.stroke()
+        t = s * 0.3
+        cr.move_to(cx - t * 0.6, cy - t)
+        cr.line_to(cx + t * 1.0, cy)
+        cr.line_to(cx - t * 0.6, cy + t)
+        cr.close_path()
+        cr.fill()
     elif kind == "series":
         for i, dy in enumerate((-0.42, 0.0, 0.42)):
             cr.set_source_rgba(1, 1, 1, 0.92 - i * 0.25)
@@ -274,7 +286,7 @@ def _icon(cr, kind, cx, cy, s):
 
 
 TINTS = {"movies": (0.36, 0.52, 0.86), "series": (0.62, 0.42, 0.84), "anime": (0.92, 0.42, 0.56),
-         "games": (0.28, 0.72, 0.56), "tower-tumble": (0.91, 0.51, 0.10),
+         "games": (0.28, 0.72, 0.56), "tower-tumble": (0.91, 0.51, 0.10), "nexus-play": (0.55, 0.36, 0.96),
          "youtube": (0.82, 0.30, 0.32), "discord": (0.36, 0.40, 0.90), "twitch": (0.57, 0.27, 1.0), "search": (0.28, 0.66, 0.62),
          "settings": (0.50, 0.56, 0.66), "apps": (0.40, 0.62, 0.80)}
 

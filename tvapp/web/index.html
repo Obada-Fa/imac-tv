@@ -102,12 +102,16 @@
           <div class="sp-copy"><span>Swipe to move</span><small>Up · Down · Left · Right · Tap to start / pause</small></div>
         </div>
         <div id="game-join" class="game-join" hidden role="region" aria-label="Join game">
-          <div class="gj-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 20V6h2.5v2.5h2V6h3v2.5h2V6H18v14z"/><path d="M10 20v-4a2 2 0 0 1 4 0v4"/></svg></div>
+          <div id="game-join-icon" class="gj-icon" aria-hidden="true"></div>
           <small class="eyebrow">PLAYING ON TV</small>
           <h2 id="game-join-title">Tower Tumble</h2>
           <p id="game-join-note" class="meta">Tap below to use this phone as your controller.</p>
           <a id="game-join-link" class="gj-btn" target="_blank" rel="noopener noreferrer">Join game</a>
           <span id="game-join-addr" class="gj-addr"></span>
+          <p id="game-join-wall" class="meta" hidden>Page doesn't open? The TV's firewall may block it: run ./install.sh once on the TV's computer.</p>
+          <div id="game-keys" class="gj-keys" hidden role="group" aria-label="Game menu keys">
+            <button data-action="left" type="button" aria-label="Left">◀</button><button data-action="up" type="button" aria-label="Up">▲</button><button data-action="ok" type="button">OK</button><button data-action="down" type="button" aria-label="Down">▼</button><button data-action="right" type="button" aria-label="Right">▶</button>
+          </div>
         </div>
         <button data-action="back" type="button" class="cell sat" aria-label="Back"></button>
         <button data-action="home" type="button" class="cell sat" aria-label="Home"></button>
@@ -129,7 +133,7 @@
       <span id="brightness-level">100%</span>
     </div></div></div>
   </section>
-  <footer id="foot"><button id="game-back" data-action="back" type="button" class="quiet" hidden>Back to Home</button><button id="mode" type="button" class="quiet" aria-label="Switch between pointer and directional controls">Pointer</button><button id="type-open" type="button" class="quiet">Keyboard</button><button id="settings-open" type="button" class="quiet" hidden>Settings</button></footer>
+  <footer id="foot"><button id="game-back" data-action="back" type="button" class="quiet" hidden>Back to Home</button><button id="game-home" data-action="home" type="button" class="quiet" hidden>Leave game</button><button id="mode" type="button" class="quiet" aria-label="Switch between pointer and directional controls">Pointer</button><button id="type-open" type="button" class="quiet">Keyboard</button><button id="settings-open" type="button" class="quiet" hidden>Settings</button></footer>
 </main>
 
 <main id="browser" class="shell" hidden>

@@ -160,7 +160,7 @@ else
 fi
 
 # Everything else that needs no password: fonts, Node.js, yt-dlp, the music receiver, Streamlink, and a browser for
-# Tower Tumble if there is none (a big download the first time). The TV repeats this check by itself after updates.
+# the party games if there is none (a big download the first time). The TV repeats this check by itself after updates.
 SKIPS=""
 if [ "$SKIP_APPS" = true ]; then SKIPS="vacuumtube"; fi
 if [ "$SKIP_ENGINE" = true ]; then SKIPS="$SKIPS,engine"; fi

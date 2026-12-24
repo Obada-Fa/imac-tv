@@ -18,7 +18,7 @@ from unittest import mock
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP))
 import deps
-import tower_tumble
+import game_kits
 import twitch
 
 RUNNERS = {"run", "_run", "Popen", "popen", "_popen", "check_output", "check_call", "call", "command", "which", "_have_exec"}
@@ -187,7 +187,7 @@ class Scratch(unittest.TestCase):
         self.program("flatpak", '''if [ "$1" = install ]; then d="$HOME/.local/share/flatpak/exports/bin"; mkdir -p "$d"; touch "$d/${@: -1}"; fi''')
 
     def no_native_browser(self):
-        patch = mock.patch.object(tower_tumble, "NATIVE_BROWSERS", ("nexus-test-browser",))
+        patch = mock.patch.object(game_kits, "NATIVE_BROWSERS", ("nexus-test-browser",))
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -592,7 +592,7 @@ class KeeperTests(Scratch):
 
     def test_wanted_browser_starts_now_and_says_when_it_is_ready(self):
         self.tick()
-        self.assertTrue(self.keeper.want_browser())
+        self.assertTrue(self.keeper.want_browser("Tower Tumble"))
         self.finished(fixed=["browser"])
         self.tick()
         self.assertEqual(len(self.called("systemd-run")), 1)
@@ -602,7 +602,7 @@ class KeeperTests(Scratch):
 
     def test_killed_worker_is_tried_again_without_claiming_success(self):
         deps.save_state({"checked_at": self.now - 9999, "fixed": ["node"], "installing": "Brave browser"}, self.data)
-        self.keeper.want_browser()
+        self.keeper.want_browser("Tower Tumble")
         self.tick()
         self.tick(5)
         self.assertEqual((self.notes, self.fixed), ([], []))
@@ -614,7 +614,7 @@ class KeeperTests(Scratch):
     def test_disabled_does_nothing(self):
         self.keeper.enabled = False
         self.tick(9999)
-        self.assertFalse(self.keeper.want_browser())
+        self.assertFalse(self.keeper.want_browser("Tower Tumble"))
         self.assertEqual(self.calls.read_text(), "")
 
 

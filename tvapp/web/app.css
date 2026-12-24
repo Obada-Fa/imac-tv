@@ -142,9 +142,16 @@ input[type=range]::-moz-range-thumb{width:18px;height:16px;border:0;border-radiu
 .game-join[hidden]{display:none}
 .game-join h2{margin:0;font-size:24px;font-weight:600;color:var(--ink)}
 .game-join .meta{margin:0;max-width:260px;font-size:13px;line-height:1.4;color:var(--ink2)}
-.gj-icon{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;background:rgba(232,129,26,.2);border:1px solid rgba(232,129,26,.55)}
+.gj-icon{flex:none;width:56px;height:56px;border-radius:16px;display:grid;place-items:center;background:rgba(232,129,26,.2);border:1px solid rgba(232,129,26,.55)}
 .gj-icon svg{width:30px;height:30px;fill:none;stroke:#ffb45e;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .gj-btn{display:inline-flex;align-items:center;justify-content:center;min-width:190px;margin-top:6px;padding:14px 24px;border-radius:16px;text-decoration:none;font-size:16px;font-weight:600;color:#fff;background:linear-gradient(180deg,rgba(232,129,26,.92),rgba(205,102,14,.88));border:1px solid rgba(255,198,128,.65);box-shadow:0 8px 24px rgba(232,129,26,.25)}
+.game-join[data-game="nexus-play"] .gj-icon{background:rgba(139,92,246,.2);border-color:rgba(139,92,246,.6)}
+.game-join[data-game="nexus-play"] .gj-icon svg{stroke:#c4b1ff}
+.game-join[data-game="nexus-play"] .gj-btn{background:linear-gradient(180deg,rgba(139,92,246,.92),rgba(104,62,205,.9));border-color:rgba(205,190,255,.6);box-shadow:0 8px 24px rgba(139,92,246,.25)}
+.gj-keys{display:flex;gap:8px;margin-top:8px}
+.gj-keys[hidden]{display:none}
+.gj-keys button{min-width:52px;min-height:52px;border-radius:14px;border:1px solid var(--hair);background:rgba(255,255,255,.07);color:var(--ink);font-size:15px;font-weight:600;touch-action:manipulation}
+.gj-keys button:active{background:rgba(255,255,255,.2)}
 .gj-addr{font-size:11px;font-family:ui-monospace,monospace;color:var(--ink3);word-break:break-all}
 .searchbox{display:flex;gap:10px;align-items:center}
 .searchbox input,.findbox input{flex:1;min-width:0;min-height:50px;font-size:17px;padding:0 16px;border-radius:14px;border:1px solid var(--hair);background:rgba(6,10,18,.45);color:#fff}

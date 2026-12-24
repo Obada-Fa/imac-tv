@@ -2,7 +2,7 @@
 # Music casting ("Nexus TV" in the YouTube / YouTube Music cast menu, sound only): Node.js 20.10+, yt-dlp and
 # the receiver's npm packages. No sudo needed: missing pieces go under ~/.local/share/imactv.
 # Never fatal: without these the TV works as before, just without music casting.
-# NODE_MIN (default 20.10): tvapp/deps.py asks for what Tower Tumble needs.
+# NODE_MIN (default 20.10): tvapp/deps.py asks for what the party games need.
 # env: MUSIC_DIR (default tvapp/music_cast next to this script), IMACTV_LOCAL (default ~/.local/share/imactv)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)

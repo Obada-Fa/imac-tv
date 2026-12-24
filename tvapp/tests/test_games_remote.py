@@ -30,17 +30,17 @@ class GamesRemoteTests(unittest.TestCase):
         self.addCleanup(self.screen.on_leave)
 
     def test_repeated_swipes_keep_tower_tumble_selected(self):
-        for key in ("Right", "Right", "Right", "Up", "Down"):
+        for key in ("Right", "Right", "Right", "Up", "Up"):
             self.assertTrue(self.screen.handle_key(key))
             self.assertEqual(self.screen.selected_game, "tower-tumble")
             self.assertNotEqual(self.screen.game.state, "playing")
-        self.assertIn("game-selected", self.screen.tt_card.get_style_context().list_classes())
+        self.assertIn("game-selected", self.screen.cards["tower-tumble"].get_style_context().list_classes())
 
     def test_left_returns_to_snake_and_snake_controls_work(self):
         self.screen.handle_key("Right")
         self.screen.handle_key("Left")
         self.assertEqual(self.screen.selected_game, "snake")
-        self.assertNotIn("game-selected", self.screen.tt_card.get_style_context().list_classes())
+        self.assertNotIn("game-selected", self.screen.cards["tower-tumble"].get_style_context().list_classes())
         self.assertTrue(self.screen.handle_key("Up"))
         self.assertEqual(self.screen.game.state, "playing")
 

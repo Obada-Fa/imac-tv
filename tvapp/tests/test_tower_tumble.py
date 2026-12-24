@@ -5,6 +5,7 @@ from pathlib import Path
 import socket
 import sys
 import tempfile
+import threading
 import types
 import unittest
 from unittest import mock
@@ -15,7 +16,7 @@ import apps
 import music_cast
 import server
 import snake
-import tower_tumble
+import game_kits
 
 STUB_SERVER_JS = """
 const http = require('node:http');
@@ -77,7 +78,7 @@ class KitValidationTests(unittest.TestCase):
     def test_valid_kit_loads(self):
         with tempfile.TemporaryDirectory() as tmp:
             _write_stub_kit(tmp, port=8090)
-            kit = tower_tumble.load_kit(tmp)
+            kit = game_kits.load_kit("tower-tumble", tmp)
             self.assertEqual(kit["id"], "tower-tumble")
             self.assertEqual(kit["port"], 8090)
             self.assertEqual(kit["min_node_tuple"], (22, 12, 0))
@@ -86,39 +87,39 @@ class KitValidationTests(unittest.TestCase):
     def test_missing_or_invalid_kit_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             # Missing kit.json
-            with self.assertRaises(tower_tumble.KitError) as cm:
-                tower_tumble.load_kit(tmp)
+            with self.assertRaises(game_kits.KitError) as cm:
+                game_kits.load_kit("tower-tumble", tmp)
             self.assertIn("Update", str(cm.exception))
 
             # Corrupt JSON
             (Path(tmp) / "kit.json").write_text("{not json", encoding="utf-8")
-            with self.assertRaises(tower_tumble.KitError):
-                tower_tumble.load_kit(tmp)
+            with self.assertRaises(game_kits.KitError):
+                game_kits.load_kit("tower-tumble", tmp)
 
             # Invalid port
             _write_stub_kit(tmp, overrides={"port": 80})
-            with self.assertRaises(tower_tumble.KitError):
-                tower_tumble.load_kit(tmp)
+            with self.assertRaises(game_kits.KitError):
+                game_kits.load_kit("tower-tumble", tmp)
 
             # Invalid minNode
             _write_stub_kit(tmp, overrides={"minNode": "not-a-version"})
-            with self.assertRaises(tower_tumble.KitError):
-                tower_tumble.load_kit(tmp)
+            with self.assertRaises(game_kits.KitError):
+                game_kits.load_kit("tower-tumble", tmp)
 
             # Path traversal in start
             _write_stub_kit(tmp, overrides={"start": ["../escape.js"]})
-            with self.assertRaises(tower_tumble.KitError):
-                tower_tumble.load_kit(tmp)
+            with self.assertRaises(game_kits.KitError):
+                game_kits.load_kit("tower-tumble", tmp)
 
             # Missing server.js
             _write_stub_kit(tmp, overrides={"start": ["missing.js"]})
-            with self.assertRaises(tower_tumble.KitError):
-                tower_tumble.load_kit(tmp)
+            with self.assertRaises(game_kits.KitError):
+                game_kits.load_kit("tower-tumble", tmp)
 
             # Invalid health path
             _write_stub_kit(tmp, overrides={"health": "http://evil/health"})
-            with self.assertRaises(tower_tumble.KitError):
-                tower_tumble.load_kit(tmp)
+            with self.assertRaises(game_kits.KitError):
+                game_kits.load_kit("tower-tumble", tmp)
 
 
 class NodeSelectionTests(unittest.TestCase):
@@ -128,7 +129,7 @@ class NodeSelectionTests(unittest.TestCase):
             local_node.parent.mkdir(parents=True)
             local_node.write_text("#!/bin/sh\n", encoding="utf-8")
             versions = {str(local_node): (22, 14, 0), "/usr/bin/node": (24, 0, 0)}
-            binary, ver = tower_tumble.pick_node(
+            binary, ver = game_kits.pick_node(
                 (22, 12, 0), local_dir=tmp, which=lambda _: "/usr/bin/node",
                 version_fn=lambda b: versions.get(b, (0, 0, 0)),
             )
@@ -137,23 +138,23 @@ class NodeSelectionTests(unittest.TestCase):
 
     def test_falls_back_to_system_node_and_rejects_old_versions(self):
         with tempfile.TemporaryDirectory() as tmp:
-            binary, ver = tower_tumble.pick_node(
+            binary, ver = game_kits.pick_node(
                 (22, 12, 0), local_dir=tmp, which=lambda _: "/usr/bin/node",
                 version_fn=lambda _: (24, 15, 0),
             )
             self.assertEqual(binary, "/usr/bin/node")
             self.assertEqual(ver, (24, 15, 0))
 
-            with self.assertRaises(tower_tumble.NodeError) as cm:
-                tower_tumble.pick_node(
+            with self.assertRaises(game_kits.NodeError) as cm:
+                game_kits.pick_node(
                     (22, 12, 0), local_dir=tmp, which=lambda _: "/usr/bin/node",
                     version_fn=lambda _: (18, 19, 1),
                 )
             self.assertIn("22.12.0+", str(cm.exception))
             self.assertIn("18.19.1", str(cm.exception))
 
-            with self.assertRaises(tower_tumble.NodeError):
-                tower_tumble.pick_node(
+            with self.assertRaises(game_kits.NodeError):
+                game_kits.pick_node(
                     (22, 12, 0), local_dir=tmp, which=lambda _: None,
                     version_fn=lambda _: (0, 0, 0),
                 )
@@ -167,17 +168,17 @@ class RunnerLifecycleTests(unittest.TestCase):
             port = _free_port()
             _write_stub_kit(kit_dir, port=port)
 
-            runner = tower_tumble.GameRunner()
+            runner = game_kits.GameRunner()
             self.addCleanup(runner.stop)
 
-            info = runner.start(directory=kit_dir, data_dir=data_dir, health_timeout=8.0)
+            info = runner.start("tower-tumble", directory=kit_dir, data_dir=data_dir, health_timeout=8.0)
             self.assertTrue(runner.running())
             self.assertEqual(info["port"], port)
             self.assertEqual(info["host_url"], f"http://127.0.0.1:{port}/host")
             self.assertTrue((data_dir / "games" / "tower-tumble.log").is_file())
 
             # Starting again returns the same running instance (single instance)
-            again = runner.start(directory=kit_dir, data_dir=data_dir, health_timeout=8.0)
+            again = runner.start("tower-tumble", directory=kit_dir, data_dir=data_dir, health_timeout=8.0)
             self.assertEqual(again["pid"], info["pid"])
 
             # Private join URL rule
@@ -248,7 +249,9 @@ class HomeAndGamesIntegrationTests(unittest.TestCase):
         ctl.app = "tower-tumble"
         ctl.phase = "opening"
         ctl.error = ""
-        ctl.tower_tumble = tower_tumble.GameRunner()
+        ctl.games = game_kits.GameRunner()
+        ctl.games_lock = threading.Lock()
+        ctl.deps = mock.MagicMock()
         notices = []
         ctl._ui_request = lambda screen, **kw: notices.append((screen, kw))
         ctl._show_home = mock.MagicMock()
@@ -256,7 +259,7 @@ class HomeAndGamesIntegrationTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"IMACTV_TOWER_TUMBLE_DIR": str(self.data / "missing-kit")}), \
              mock.patch.object(server, "DATA", self.data), \
              mock.patch.object(server, "window_for", return_value=None):
-            ctl._launch_tower_tumble(1)
+            ctl._launch_game("tower-tumble", 1)
 
         self.assertEqual(ctl.app, "home")
         self.assertTrue(any(s == "notice" and "Update" in kw.get("text", "") for s, kw in notices))
@@ -272,7 +275,7 @@ class BrowserCommandTests(unittest.TestCase):
         self.addCleanup(patch.stop)
 
     def test_kiosk_command_avoids_login_keyring(self):
-        cmd = tower_tumble.find_browser_cmd("http://127.0.0.1:1/", self.data, which=lambda n: "/usr/bin/" + n)
+        cmd = game_kits.find_browser_cmd("tower-tumble", "http://127.0.0.1:1/", self.data, which=lambda n: "/usr/bin/" + n)
         self.assertIn("--password-store=basic", cmd)
         self.assertIn("--kiosk", cmd)
         self.assertTrue(any(a.startswith("--user-data-dir=") for a in cmd))
@@ -284,14 +287,14 @@ class BrowserCommandTests(unittest.TestCase):
             brave.write_text("#!/bin/sh\n")
             brave.chmod(0o755)
             with mock.patch.dict(os.environ, {"HOME": home, "PATH": str(Path(home) / "empty")}):
-                self.assertEqual(tower_tumble.find_browser_cmd("http://127.0.0.1:1/", home)[0], str(brave))
+                self.assertEqual(game_kits.find_browser_cmd("tower-tumble", "http://127.0.0.1:1/", home)[0], str(brave))
                 brave.unlink()
                 with self.assertRaisesRegex(RuntimeError, "No browser installed"):
-                    tower_tumble.find_browser_cmd("http://127.0.0.1:1/", home, flatpak=lambda _: None)
+                    game_kits.find_browser_cmd("tower-tumble", "http://127.0.0.1:1/", home, flatpak=lambda _: None)
 
     def test_flatpak_browser_gets_its_profile_folder_and_window_class(self):
         with tempfile.TemporaryDirectory() as data:
-            cmd = tower_tumble.find_browser_cmd("http://127.0.0.1:1/", data, which=lambda n: None,
+            cmd = game_kits.find_browser_cmd("tower-tumble", "http://127.0.0.1:1/", data, which=lambda n: None,
                                                 flatpak=lambda a: "user" if a == "com.brave.Browser" else None)
             profile = Path(data) / "games/browser-profile"
             self.assertEqual(cmd[:4], ["flatpak", "run", "--filesystem=%s" % profile, "com.brave.Browser"])
@@ -301,17 +304,17 @@ class BrowserCommandTests(unittest.TestCase):
             state = profile / "Local State"
             self.assertFalse(json.loads(state.read_text())["brave"]["p3a"]["enabled"])
             state.write_text("the browser's own")
-            tower_tumble.find_browser_cmd("http://127.0.0.1:1/", data, which=lambda n: None, flatpak=lambda a: "user")
+            game_kits.find_browser_cmd("tower-tumble", "http://127.0.0.1:1/", data, which=lambda n: None, flatpak=lambda a: "user")
             self.assertEqual(state.read_text(), "the browser's own")
 
     def test_browser_order_native_then_flatpak_then_snap(self):
         snap = {"chromium": "/snap/bin/chromium"}.get
-        self.assertEqual(tower_tumble.find_browser({"google-chrome": "/usr/bin/google-chrome", **{"chromium": "/snap/bin/chromium"}}.get,
+        self.assertEqual(game_kits.find_browser({"google-chrome": "/usr/bin/google-chrome", **{"chromium": "/snap/bin/chromium"}}.get,
                                                    lambda a: "user"), ("native", "/usr/bin/google-chrome"))
-        self.assertEqual(tower_tumble.find_browser(snap, lambda a: "system" if "Chromium" in a else None),
+        self.assertEqual(game_kits.find_browser(snap, lambda a: "system" if "Chromium" in a else None),
                          ("flatpak", "org.chromium.Chromium"))
-        self.assertEqual(tower_tumble.find_browser(snap, lambda a: None), ("snap", "/snap/bin/chromium"))
-        cmd = tower_tumble.find_browser_cmd("http://127.0.0.1:1/", self.data, which=snap, flatpak=lambda a: None)
+        self.assertEqual(game_kits.find_browser(snap, lambda a: None), ("snap", "/snap/bin/chromium"))
+        cmd = game_kits.find_browser_cmd("tower-tumble", "http://127.0.0.1:1/", self.data, which=snap, flatpak=lambda a: None)
         self.assertIn("--user-data-dir=%s/snap/chromium/common/nexus-tv-tower-tumble" % Path.home(), cmd)
 
     def test_browser_pids_match_only_the_game_window_class(self):
@@ -322,7 +325,7 @@ class BrowserCommandTests(unittest.TestCase):
                               ("44", b"grep\0--class=ImacTvTowerTumble\0")):
                 (Path(proc) / pid).mkdir()
                 (Path(proc) / pid / "cmdline").write_bytes(args)
-            self.assertEqual(sorted(tower_tumble.browser_pids(Path(proc))), [41, 42])
+            self.assertEqual(sorted(game_kits.browser_pids("tower-tumble", Path(proc))), [41, 42])
 
 
 class FirewallHelperTests(unittest.TestCase):

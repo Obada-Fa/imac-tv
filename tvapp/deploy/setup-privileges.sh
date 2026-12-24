@@ -27,10 +27,10 @@ install -o root -g root -m 440 "$file" /etc/sudoers.d/imactv-tv
 visudo -cf /etc/sudoers.d/imactv-tv
 printf 'Sudoers rules successfully configured for %s in /etc/sudoers.d/imactv-tv\n' "$TARGET_USER"
 
-# Phones reach the TV on 8765 (remote), 8766 and UDP 1900 (casting), and 8090 (Tower Tumble): open them now if a firewall is running.
+# Phones reach the TV on 8765 (remote), 8766 and UDP 1900 (casting), 8090 (Tower Tumble) and 8091 (Nexus Play): open them now if a firewall is running.
 if [[ -x /usr/local/sbin/imactv-firewall ]]; then
   case "$(/usr/local/sbin/imactv-firewall open)" in
-    open) printf 'Firewall opened for the phone remote, music casting, and Tower Tumble (TCP 8765, 8766, 8090, UDP 1900)\n' ;;
-    closed) printf 'The firewall is on and could not be opened; run: sudo ufw allow 8765/tcp && sudo ufw allow 8766/tcp && sudo ufw allow 8090/tcp && sudo ufw allow 1900/udp\n' ;;
+    open) printf 'Firewall opened for the phone remote, music casting, and the party games (TCP 8765, 8766, 8090, 8091, UDP 1900)\n' ;;
+    closed) printf 'The firewall is on and could not be opened; run: sudo ufw allow 8765/tcp && sudo ufw allow 8766/tcp && sudo ufw allow 8090:8091/tcp && sudo ufw allow 1900/udp\n' ;;
   esac
 fi

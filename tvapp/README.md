@@ -80,7 +80,7 @@ nothing plays, and holds its downloads when something starts.
 
 - **Installed without asking**, for this user only: Node.js, yt-dlp, the music
   receiver's packages, Streamlink, the Inter font, the streaming engine,
-  VacuumTube, and Brave from Flathub if there is no browser for Tower Tumble.
+  VacuumTube, and Brave from Flathub if there is no browser for the party games.
   Every download is checked (Flathub's signature or a SHA-256) and swapped in only
   when it is complete. Brave is updated every three days if the TV installed it; a
   browser of your own is never touched.
@@ -141,6 +141,18 @@ For isolated 1080p measurements on the same background, run
 The benchmark waits for the requested mode before sampling. The background-provider API,
 limitations, and prompt for implementing Retro settings are in
 [the Circuit handoff](../docs/retro-circuit-handoff.md).
+
+## Party games
+
+**Games** holds Snake, Tower Tumble and Nexus Play. The last two are kits in `games/<id>/` (`kit.json`, one `server.js`,
+`www/`): the TV starts one at a time with Node.js, shows it in a full-screen browser, and phones join by its QR code on its own
+port (Tower Tumble 8090, Nexus Play 8091). `game_kits.py` runs them; logs are in `~/.local/share/imactv/games/<id>.log`.
+
+- **Nexus Play** has menus of its own. During a game **Back** opens its pause menu; in its main menu Back leaves. **Home**
+  (on the phone: *Leave game*) always leaves. ▲ in its menu shows the frame rate during games.
+- **New port, active firewall:** *Update* can't change the firewall, that takes your password. Run `./install.sh` once on the
+  TV's computer. The phone remote shows a note while that may be needed.
+- **A newer kit:** run `npm run kit` in the game's own repository and replace the folder here. Don't edit files in it.
 
 ## Twitch (no ads)
 

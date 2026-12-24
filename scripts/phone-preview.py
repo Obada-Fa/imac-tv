@@ -62,6 +62,8 @@ def sample_apps(count):
         {"id": "games", "name": "Games", "kind": "screen", "builtin_kind": "games"},
         {"id": "tower-tumble", "name": "Tower Tumble", "kind": "game", "builtin_kind": "tower-tumble",
          "description": "Party artillery game · Phones are controllers"},
+        {"id": "nexus-play", "name": "Nexus Play", "kind": "game", "builtin_kind": "nexus-play",
+         "description": "Six party games · Up to 8 phones are controllers"},
         {"id": "desktop:brave-browser", "name": "Web Browser", "kind": "desktop", "builtin_kind": None,
          "description": "Browse the web with Brave"},
         {"id": "desktop:org.rustdesk.RustDesk", "name": "Remote Desktop", "kind": "desktop", "builtin_kind": None,
@@ -91,7 +93,8 @@ class Preview(SimpleHTTPRequestHandler):
     desktop_app = None   # id of a "running" desktop app, for the touchpad view
     youtube = False      # pretend YouTube plays in the background (the Remote tab's YouTube overview)
     music = False        # pretend a song is cast from the phone's YouTube Music app
-    tower_tumble = False # pretend Tower Tumble is running on the TV (Join game card)
+    party = None         # pretend this party game is running on the TV (Join game card)
+    firewall = False     # with a firewall helper from before that game's port
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT / "tvapp/web"), **kwargs)
 
@@ -166,10 +169,11 @@ class Preview(SimpleHTTPRequestHandler):
                                      "subtitles": [{"id": 1, "lang": "en", "selected": True}], "audio": []}
                 extra["media"] = {"name": "Detective Conan", "season": 1, "episode": 12, "episode_name": "The Moonlight Sonata Murder",
                                   "next": {"season": 1, "episode": 13, "name": "Next case"}}
-            if self.tower_tumble:
-                extra["app"] = "tower-tumble"
-                extra["game"] = {"active": True, "name": "tower-tumble", "title": "Tower Tumble",
-                                 "port": 8090, "join_url": "http://192.168.1.50:8090/"}
+            if self.party:
+                port = 8091 if self.party == "nexus-play" else 8090
+                extra["app"] = self.party
+                extra["game"] = {"active": True, "name": self.party, "title": self.party.replace("-", " ").title(), "port": port,
+                                 "join_url": "http://192.168.1.50:%d/" % port, "keys": self.party == "nexus-play", "firewall": self.firewall}
             self.json({**{"apps_rev": self.apps_rev}, "app": "home", "phase": "ready", "gui": True, "playback": {"active": False},
                        "volume": 45, "muted": False, "brightness": {"level": 80, "available": True},
                        "fullscreen": True, "screen_off": False, "timer": {"active": False},
@@ -335,7 +339,8 @@ if __name__ == "__main__":
     ap.add_argument("--music", action="store_true", help="Pretend a song is cast to the TV from YouTube Music")
     ap.add_argument("--youtube", action="store_true", help="Pretend YouTube plays on the TV (the Remote tab's YouTube overview)")
     ap.add_argument("--playing", action="store_true", help="Pretend an episode plays on the TV (the Now playing card)")
-    ap.add_argument("--tower-tumble", action="store_true", help="Pretend Tower Tumble is running on the TV (Join game card)")
+    ap.add_argument("--party", choices=("tower-tumble", "nexus-play"), help="Pretend this game is running on the TV (Join game card)")
+    ap.add_argument("--firewall", action="store_true", help="With --party: the TV's firewall helper doesn't know the game's port yet")
     ap.add_argument("--desktop-app", action="store_true", help="Pretend a desktop app is selected on the TV (touchpad view)")
     args = ap.parse_args()
     Preview.apps = sample_apps(args.apps)
@@ -343,7 +348,7 @@ if __name__ == "__main__":
     Preview.youtube = args.youtube
     Preview.music = args.music
     Preview.playing = args.playing
-    Preview.tower_tumble = args.tower_tumble
+    Preview.party, Preview.firewall = args.party, args.firewall
     if args.desktop_app:
         Preview.desktop_app = next(a["id"] for a in Preview.apps if a["kind"] == "desktop")
     if args.native_bridge:

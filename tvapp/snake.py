@@ -27,6 +27,7 @@ except Exception:  # pragma: no cover
 
 from screens import Screen, text_label
 from widgets import glass
+from widgets.bubbles import TINTS
 from widgets.network import paint_frost, draw_glow
 
 UP = (0, -1)
@@ -424,6 +425,13 @@ class _SnakeBoard(Gtk.DrawingArea):
         return False
 
 
+# The party games next to Snake (game_kits.KITS), top to bottom: name and what they are.
+PARTY = {
+    "tower-tumble": ("Tower Tumble", "Party tower artillery\nPhones are controllers"),
+    "nexus-play": ("Nexus Play", "Six party games\nUp to 8 phones are controllers"),
+}
+
+
 class GamesScreen(Screen):
     header = True
     sname = "games"
@@ -437,7 +445,7 @@ class GamesScreen(Screen):
         self.tick_id = 0
         self.beat_id = 0
         self.active = False
-        self.games_entries = ("snake", "tower-tumble")
+        self.games_entries = ("snake", *PARTY)
         self.selected_game = "snake"
 
         page = self.glass_page()
@@ -462,17 +470,21 @@ class GamesScreen(Screen):
         self.board = _SnakeBoard(shell, self.backdrop, self.look, self.game)
         body.pack_start(self.board, True, True, 0)
 
-        self.tt_card = self._build_tower_tumble_card(p)
+        self.cards = {game: self._build_party_card(p, game) for game in PARTY}
         sel_css = Gtk.CssProvider()
         sel_css.load_from_data((
             "button.game-selected, button.game-selected:focus { border: %dpx solid #f2a647;"
             " background-color: #5a3410; background-image: linear-gradient(160deg, #96581a, #34200c);"
             " box-shadow: 0 0 %dpx %dpx rgba(242,166,71,0.6); }" % (p(6), p(30), p(6))).encode())
-        self.tt_card.get_style_context().add_provider(sel_css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
-        body.pack_end(self.tt_card, False, False, 0)
+        party = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=p(24))
+        party.set_valign(Gtk.Align.CENTER)
+        for card in self.cards.values():
+            card.get_style_context().add_provider(sel_css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+            party.pack_start(card, False, False, 0)
+        body.pack_end(party, False, False, 0)
         page.pack_start(body, True, True, 0)
 
-        self.hint = text_label("Swipe or press arrows for Snake  ·  Right + OK for Tower Tumble  ·  Back to exit", "set-note")
+        self.hint = text_label("Swipe or press arrows for Snake  ·  Right for the party games, OK to play  ·  Back to exit", "set-note")
         self.hint.set_halign(Gtk.Align.CENTER)
         self.hint.set_margin_top(p(14))
         page.pack_start(self.hint, False, False, 0)
@@ -481,43 +493,43 @@ class GamesScreen(Screen):
         self.connect("destroy", lambda *_: self.dispose())
         self._update_labels()
 
-    def _build_tower_tumble_card(self, p):
+    def _build_party_card(self, p, game):
+        r, g, b = TINTS[game]
         btn = Gtk.Button()
         btn.get_style_context().add_class("ah-sheet")
         btn.set_size_request(p(320), -1)
-        btn.set_valign(Gtk.Align.CENTER)
-        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=p(14))
-        inner.set_margin_top(p(28))
-        inner.set_margin_bottom(p(28))
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=p(8))
+        inner.set_margin_top(p(4))
+        inner.set_margin_bottom(p(4))
         inner.set_margin_start(p(24))
         inner.set_margin_end(p(24))
 
         ico = Gtk.DrawingArea()
-        ico.set_size_request(p(88), p(88))
+        ico.set_size_request(p(80), p(80))
         ico.set_halign(Gtk.Align.CENTER)
         def draw_ico(w, cr):
             if cairo is None:
                 return False
             alloc = w.get_allocation()
             cx, cy = alloc.width / 2, alloc.height / 2
-            r = min(alloc.width, alloc.height) * 0.44
-            cr.set_source_rgba(0.91, 0.51, 0.10, 0.28)
-            cr.arc(cx, cy, r, 0, 6.2831853)
+            rad = min(alloc.width, alloc.height) * 0.44
+            cr.set_source_rgba(r, g, b, 0.28)
+            cr.arc(cx, cy, rad, 0, 6.2831853)
             cr.fill()
-            cr.set_source_rgba(0.95, 0.65, 0.28, 0.85)
-            cr.set_line_width(max(1.5, r * 0.05))
-            cr.arc(cx, cy, r, 0, 6.2831853)
+            cr.set_source_rgba(*(c + (1 - c) * 0.3 for c in (r, g, b)), 0.85)
+            cr.set_line_width(max(1.5, rad * 0.05))
+            cr.arc(cx, cy, rad, 0, 6.2831853)
             cr.stroke()
-            glass.glyph(cr, "tower-tumble", cx, cy, r * 0.62)
+            glass.glyph(cr, game, cx, cy, rad * 0.62)
             return False
         ico.connect("draw", draw_ico)
         inner.pack_start(ico, False, False, 0)
 
-        name_lbl = text_label("Tower Tumble", "ah-dtitle")
+        name_lbl = text_label(PARTY[game][0], "ah-dtitle")
         name_lbl.set_halign(Gtk.Align.CENTER)
         inner.pack_start(name_lbl, False, False, 0)
 
-        sub_lbl = text_label("Party tower artillery\nPhones are controllers", "set-note")
+        sub_lbl = text_label(PARTY[game][1], "set-note")
         sub_lbl.set_justify(Gtk.Justification.CENTER)
         sub_lbl.set_halign(Gtk.Align.CENTER)
         inner.pack_start(sub_lbl, False, False, 0)
@@ -528,25 +540,22 @@ class GamesScreen(Screen):
         inner.pack_start(cta, False, False, 0)
 
         btn.add(inner)
-        btn.connect("clicked", lambda *_: self.launch_tower_tumble())
+        btn.connect("clicked", lambda *_: self.launch_party(game))
         return btn
 
-    def launch_tower_tumble(self):
+    def launch_party(self, game):
         if hasattr(self.shell, "open_app_item"):
-            self.shell.open_app_item({"id": "tower-tumble", "name": "Tower Tumble", "kind": "game"})
+            self.shell.open_app_item({"id": game, "name": PARTY[game][0], "kind": "game"})
 
     def _select_game(self, name):
         self.selected_game = name
-        self.title.set_text("Games  ·  " + ("Tower Tumble" if name == "tower-tumble" else "Snake"))
-        ctx = self.tt_card.get_style_context()
-        if name == "tower-tumble":
-            ctx.add_class("game-selected")
-        else:
-            ctx.remove_class("game-selected")
-        if name == "tower-tumble":
-            self.tt_card.grab_focus()
-        else:
-            self.board.grab_focus()
+        self.title.set_text("Games  ·  " + (PARTY[name][0] if name in PARTY else "Snake"))
+        for game, card in self.cards.items():
+            if game == name:
+                card.get_style_context().add_class("game-selected")
+            else:
+                card.get_style_context().remove_class("game-selected")
+        self.cards.get(name, self.board).grab_focus()
 
     def _update_labels(self):
         text = f"Score {self.game.score}  ·  Best {self.game.best}"
@@ -617,19 +626,24 @@ class GamesScreen(Screen):
 
     def handle_key(self, key):
         if self.game.state != "playing":
-            if self.selected_game == "tower-tumble":
-                # Tower Tumble is selected: only Left (back to Snake) and OK do anything.
+            if self.selected_game in PARTY:
+                # A party game is selected: Up and Down go between them, Left back to Snake, OK plays.
                 # Snake must never start from here.
                 if key == "Left":
                     self._select_game("snake")
                     return True
                 if key in ("Return", "KP_Enter", "space"):
-                    self.launch_tower_tumble()
+                    self.launch_party(self.selected_game)
+                    return True
+                if key in ("Up", "Down"):
+                    games = list(PARTY)
+                    at = games.index(self.selected_game) + (1 if key == "Down" else -1)
+                    self._select_game(games[max(0, min(at, len(games) - 1))])
                     return True
                 if key in DIRS:
                     return True
             elif key == "Right":
-                self._select_game("tower-tumble")
+                self._select_game(next(iter(PARTY)))
                 return True
         if key in DIRS:
             self.selected_game = "snake"

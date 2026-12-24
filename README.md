@@ -90,7 +90,7 @@ This single command will:
 1. Install the missing system APT packages, asking for your password if it has to (the list is `MANIFEST` in `tvapp/deps.py`).
 2. Set up **VacuumTube** via Flathub / Flatpak.
 3. Install **stremio-service** (official `.deb` from GitHub releases, Flatpak `com.stremio.Service` as fallback) and enable `imactv-engine.service`, which runs the bundled `server.js` headless. Use `--skip-engine` to skip, or `--engine-url URL` to use an existing Stremio server (see below).
-4. Install what else is missing for your user only, without a password: Node.js, yt-dlp, the music receiver, Streamlink, the Inter font, and Brave from Flathub for Tower Tumble when the PC has no Chromium-type browser (about 0.8 GB to download the first time, 2.5 GB on disk). A browser you already have is used as it is. The TV repeats this check after every update and once a day; see [what the TV needs](tvapp/README.md#what-the-tv-needs).
+4. Install what else is missing for your user only, without a password: Node.js, yt-dlp, the music receiver, Streamlink, the Inter font, and Brave from Flathub for Tower Tumble and Nexus Play when the PC has no Chromium-type browser (about 0.8 GB to download the first time, 2.5 GB on disk). A browser you already have is used as it is. The TV repeats this check after every update and once a day; see [what the TV needs](tvapp/README.md#what-the-tv-needs).
 5. Configure `tvremote.service` as a systemd user service (auto-starts on boot).
 6. Configure desktop autostart so **TV Home** launches automatically on login.
 7. Set up passwordless permissions for power off and desktop restart.

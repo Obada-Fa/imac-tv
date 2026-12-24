@@ -1,11 +1,12 @@
-"""Tower Tumble party game runner for Nexus TV.
+"""Runs the party games ("kits") that come with Nexus TV: Tower Tumble and Nexus Play, one at a time.
 
 Plain Python (no GTK), so the controller and the TV process can both import it.
-Reads `tvapp/games/tower-tumble/kit.json`, picks Node (>= minNode, preferring
+Reads `tvapp/games/<id>/kit.json`, picks Node (>= minNode, preferring
 `~/.local/share/imactv/node`), starts `node server.js` as a child process owned
 by the TV app, polls `GET /health`, and builds the fullscreen kiosk browser
-command for the host page.
+command for the host page. A new game is one more entry in KITS and a folder.
 """
+from dataclasses import dataclass
 import ipaddress
 import json
 import logging
@@ -17,37 +18,48 @@ import signal
 import subprocess
 import threading
 import time
-import urllib.error
 import urllib.request
 
 import deps
+import music_cast
 
-LOG = logging.getLogger("imactv.tower_tumble")
+LOG = logging.getLogger("imactv.game_kits")
 
-GAME_ID = "tower-tumble"
-GAME_NAME = "Tower Tumble"
-WM_CLASS = "ImacTvTowerTumble"
-DEFAULT_PORT = 8090
 HEALTH_TIMEOUT = 10.0
 STOP_TIMEOUT = 3.0
 
-KIT_DIR = Path(__file__).resolve().parent / "games" / GAME_ID
+
+@dataclass(frozen=True)
+class Kit:
+    """What the TV knows about a game before it reads its kit.json."""
+    id: str
+    name: str
+    wm_class: str       # finds its window and its browser's processes
+    profile: str        # browser profile in <data>/games: songs, scores and settings of the game live there
+    keys: bool = False  # it has menus of its own: Back goes to the page during a game, and the phone remote shows arrows
+
+
+KITS = {kit.id: kit for kit in (
+    Kit("tower-tumble", "Tower Tumble", "ImacTvTowerTumble", "browser-profile"),
+    Kit("nexus-play", "Nexus Play", "ImacTvNexusPlay", "nexus-play-profile", keys=True),
+)}
+GAMES_DIR = Path(__file__).resolve().parent / "games"
 LOCAL = Path.home() / ".local/share/imactv"
 _VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 class KitError(RuntimeError):
-    """Raised when the Tower Tumble kit is missing or kit.json is invalid."""
+    """Raised when a game's kit is missing or its kit.json is invalid."""
 
 
 class NodeError(RuntimeError):
     """Raised when no Node.js binary meets the kit's minNode requirement."""
 
 
-def kit_dir():
-    override = os.environ.get("IMACTV_TOWER_TUMBLE_DIR")
-    return Path(override) if override else KIT_DIR
+def kit_dir(game_id):
+    override = os.environ.get("IMACTV_%s_DIR" % game_id.upper().replace("-", "_"))
+    return Path(override) if override else GAMES_DIR / game_id
 
 
 def parse_version(text):
@@ -75,9 +87,9 @@ def _is_url_path(value):
     return isinstance(value, str) and value.startswith("/") and not value.startswith("//") and " " not in value
 
 
-def load_kit(directory=None):
-    """Read and validate kit.json from `directory` (default tvapp/games/tower-tumble)."""
-    base = Path(directory) if directory is not None else kit_dir()
+def load_kit(game_id, directory=None):
+    """Read and validate the kit.json of a game from `directory` (default tvapp/games/<game_id>)."""
+    base = Path(directory) if directory is not None else kit_dir(game_id)
     manifest = base / "kit.json"
     if not manifest.is_file():
         raise KitError("Game not installed, run Update")
@@ -99,7 +111,7 @@ def load_kit(directory=None):
     join = raw.get("join")
 
     min_node = parse_version(min_node_raw)
-    if (not isinstance(gid, str) or not gid.strip()
+    if (gid != game_id
             or not isinstance(name, str) or not name.strip()
             or not isinstance(version, str) or not version.strip()
             or min_node is None
@@ -117,7 +129,7 @@ def load_kit(directory=None):
         raise KitError("Game not installed, run Update")
 
     return {
-        "id": gid.strip(),
+        "id": gid,
         "name": name.strip(),
         "version": version.strip(),
         "minNode": min_node_raw.strip(),
@@ -141,7 +153,7 @@ def node_version(binary):
         return (0, 0, 0)
 
 
-def pick_node(min_version=(22, 12, 0), local_dir=LOCAL, which=shutil.which, version_fn=node_version):
+def pick_node(min_version=(22, 12, 0), local_dir=LOCAL, which=shutil.which, version_fn=node_version, name="The game"):
     """Prefer ~/.local/share/imactv/node/bin/node, else system node; require >= min_version."""
     local_node = Path(local_dir) / "node" / "bin" / "node"
     candidates = []
@@ -161,8 +173,8 @@ def pick_node(min_version=(22, 12, 0), local_dir=LOCAL, which=shutil.which, vers
 
     need = format_version(min_version)
     if found_ver is not None:
-        raise NodeError(f"Tower Tumble needs Node.js {need}+ (found {format_version(found_ver)}); run install.sh")
-    raise NodeError(f"Tower Tumble needs Node.js {need}+; run install.sh")
+        raise NodeError(f"{name} needs Node.js {need}+ (found {format_version(found_ver)}); run install.sh")
+    raise NodeError(f"{name} needs Node.js {need}+; run install.sh")
 
 
 def is_private_lan_ip(ip):
@@ -226,26 +238,27 @@ def find_browser(which=which_browser, flatpak=deps.flatpak_app):
     return ("snap", found[0]) if found else None
 
 
-def find_browser_cmd(url, data_dir, which=which_browser, flatpak=deps.flatpak_app):
+def find_browser_cmd(game_id, url, data_dir, which=which_browser, flatpak=deps.flatpak_app):
     """Build a fullscreen kiosk Chromium/Brave command for the game host page."""
+    game = KITS[game_id]
     browser = find_browser(which, flatpak)
     if not browser:
-        raise RuntimeError("No browser installed to display Tower Tumble")
+        raise RuntimeError(f"No browser installed to display {game.name}")
     kind, target = browser
-    profile = Path(data_dir) / "games" / "browser-profile"
+    profile = Path(data_dir) / "games" / game.profile
     start = [target]
     if kind == "flatpak":
         # Its sandbox hides the home folder: let it reach this one profile, nothing else.
         start = ["flatpak", "run", f"--filesystem={profile}", target]
     elif kind == "snap":        # a snap can't open hidden folders, but this one is its own
-        profile = Path.home() / "snap" / Path(target).name / "common" / "nexus-tv-tower-tumble"
+        profile = Path.home() / "snap" / Path(target).name / "common" / f"nexus-tv-{game.id}"
     _new_profile(profile)
     return [
         *start,
         f"--user-data-dir={profile}",
         "--kiosk",
         f"--app={url}",
-        f"--class={WM_CLASS}",
+        f"--class={game.wm_class}",
         "--no-first-run",
         "--no-default-browser-check",
         "--hide-crash-restore-bubble",
@@ -267,10 +280,10 @@ def _new_profile(profile):
         LOG.warning("Could not prepare the browser profile: %s", exc)
 
 
-def browser_pids(proc=Path("/proc")):
+def browser_pids(game_id, proc=Path("/proc")):
     """The game browser's processes, found by our window class on their command line (Chromium may rewrite that with
     spaces). A Flatpak browser's window names a pid from inside its sandbox, which outside is some other process."""
-    ours, found = re.compile(rb"--user-data-dir=.*[\0 ]--class=%s(?:[\0 ]|$)" % WM_CLASS.encode(), re.S), []
+    ours, found = re.compile(rb"--user-data-dir=.*[\0 ]--class=%s(?:[\0 ]|$)" % KITS[game_id].wm_class.encode(), re.S), []
     for path in proc.glob("[0-9]*/cmdline"):
         try:
             if ours.search(path.read_bytes()) and path.stat().st_uid == os.getuid():
@@ -280,28 +293,43 @@ def browser_pids(proc=Path("/proc")):
     return found
 
 
-def wait_health(port, health_path="/health", timeout=HEALTH_TIMEOUT, proc=None, poll=0.15):
+def read_health(port, health_path="/health", timeout=1.5):
+    """The JSON object a game's server answers with, or None when it isn't a proper answer. Raises OSError when there is none."""
+    with _opener.open(f"http://127.0.0.1:{port}{health_path}", timeout=timeout) as resp:
+        data = json.loads(resp.read(65536).decode("utf-8", "replace")) if resp.status == 200 else None
+        return data if isinstance(data, dict) else None
+
+
+def firewall_may_block(port, etc="/etc", helper=music_cast.FIREWALL_HELPER):
+    """True when ufw is on and the installed firewall helper is from before this game's port. An update can't replace
+    that helper: it is root's, and ./install.sh asks for the password."""
+    if music_cast.firewall(etc) != "ufw":
+        return False
+    try:
+        return not re.search(r'^TCP="[^"]*\b%d\b' % port, Path(helper).read_text(encoding="utf-8"), re.M)
+    except (OSError, ValueError):
+        return True
+
+
+def wait_health(port, health_path="/health", timeout=HEALTH_TIMEOUT, proc=None, poll=0.15, name="The game"):
     """Wait until GET http://127.0.0.1:<port><health_path> returns JSON {ok: true}."""
-    url = f"http://127.0.0.1:{port}{health_path}"
     deadline = time.monotonic() + timeout
     last_err = None
     while time.monotonic() < deadline:
         if proc is not None and proc.poll() is not None:
-            raise RuntimeError(f"Tower Tumble server exited early (code {proc.returncode})")
+            raise RuntimeError(f"{name}: its server exited early (code {proc.returncode})")
         try:
-            with _opener.open(url, timeout=1.5) as resp:
-                if resp.status == 200:
-                    data = json.loads(resp.read().decode("utf-8", "replace"))
-                    if isinstance(data, dict) and data.get("ok") is True:
-                        return data
-        except (OSError, ValueError, urllib.error.URLError) as exc:
+            data = read_health(port, health_path)
+            if data and data.get("ok") is True:
+                return data
+        except (OSError, ValueError) as exc:
             last_err = exc
         time.sleep(poll)
-    raise RuntimeError(f"Tower Tumble server did not become ready ({last_err or 'timeout'})")
+    raise RuntimeError(f"{name}: its server did not become ready ({last_err or 'timeout'})")
 
 
 class GameRunner:
-    """Owns the single Tower Tumble Node child process."""
+    """Owns the one Node child process of the game that is on."""
 
     def __init__(self, popen=subprocess.Popen, pick_node_fn=pick_node):
         self._lock = threading.Lock()
@@ -310,25 +338,31 @@ class GameRunner:
         self._proc = None
         self._log_fh = None
         self._kit = None
+        self._blocked = False
 
-    def running(self):
-        with self._lock:
-            return bool(self._proc is not None and self._proc.poll() is None)
+    def _info(self):
+        """info(), with the lock held."""
+        if self._proc is None or self._proc.poll() is not None or self._kit is None:
+            return None
+        kit = self._kit
+        return {
+            "id": kit["id"],
+            "name": kit["name"],
+            "version": kit["version"],
+            "port": kit["port"],
+            "host_url": f"http://127.0.0.1:{kit['port']}{kit['host']}",
+            "join_path": kit["join"],
+            "pid": self._proc.pid,
+        }
 
     def info(self):
         with self._lock:
-            if self._proc is None or self._proc.poll() is not None or self._kit is None:
-                return None
-            kit = self._kit
-            return {
-                "id": kit["id"],
-                "name": kit["name"],
-                "version": kit["version"],
-                "port": kit["port"],
-                "host_url": f"http://127.0.0.1:{kit['port']}{kit['host']}",
-                "join_path": kit["join"],
-                "pid": self._proc.pid,
-            }
+            return self._info()
+
+    def running(self, game_id=None):
+        """Is this game's server up? Without an id: any game's."""
+        cur = self.info()
+        return bool(cur and game_id in (None, cur["id"]))
 
     def status(self, lan_ip=None):
         """State dict for /api/state['game'], or None when not running."""
@@ -338,45 +372,52 @@ class GameRunner:
         ip = lan_ip if lan_ip is not None else detect_lan_ip()
         return {
             "active": True,
-            "name": GAME_ID,
+            "name": cur["id"],
             "title": cur["name"],
             "port": cur["port"],
             "join_url": private_join_url(ip, cur["port"], cur["join_path"]),
+            "keys": KITS[cur["id"]].keys,
+            "firewall": self._blocked,
         }
 
-    def start(self, directory=None, data_dir=None, health_timeout=HEALTH_TIMEOUT):
-        """Start the server if not already running; wait for /health; return info dict."""
-        existing = self.info()
-        if existing:
-            return existing
+    def page_wants_back(self):
+        """Back belongs to the game's page (its pause menu) while a game is on there; in its main menu Back leaves it."""
+        with self._lock:
+            kit = self._kit if self._info() else None
+        if not kit or not KITS[kit["id"]].keys:
+            return False
+        try:
+            return (read_health(kit["port"], kit["health"], timeout=0.7) or {}).get("playing") is True
+        except (OSError, ValueError):
+            return False
 
-        kit = load_kit(directory)
-        node_bin, _ver = self._pick_node(kit["min_node_tuple"])
+    def start(self, game_id, directory=None, data_dir=None, health_timeout=HEALTH_TIMEOUT):
+        """Start the game's server if it isn't running (another game's stops first); wait for /health; return info dict."""
+        existing = self.info()
+        if existing and existing["id"] == game_id:
+            return existing
+        name = KITS[game_id].name
+        kit = load_kit(game_id, directory)
+        node_bin, _ver = self._pick_node(kit["min_node_tuple"], name=name)
+        self.stop()
         data_root = Path(data_dir) if data_dir is not None else Path(
             os.environ.get("IMACTV_DATA_DIR", str(LOCAL))
         )
         log_dir = data_root / "games"
         log_dir.mkdir(parents=True, exist_ok=True)
-        log_path = log_dir / "tower-tumble.log"
 
         with self._lock:
-            if self._proc is not None and self._proc.poll() is None and self._kit is not None:
-                return {
-                    "id": self._kit["id"],
-                    "name": self._kit["name"],
-                    "version": self._kit["version"],
-                    "port": self._kit["port"],
-                    "host_url": f"http://127.0.0.1:{self._kit['port']}{self._kit['host']}",
-                    "join_path": self._kit["join"],
-                    "pid": self._proc.pid,
-                }
-            log_fh = open(log_path, "ab")
-            env = dict(os.environ, PORT=str(kit["port"]))
+            existing = self._info()
+            if existing:
+                if existing["id"] == game_id:
+                    return existing
+                raise RuntimeError(f"{existing['name']} is starting; try again")
+            log_fh = open(log_dir / f"{game_id}.log", "ab")
             try:
                 proc = self._popen(
                     [node_bin, *kit["start"]],
                     cwd=str(kit["dir"]),
-                    env=env,
+                    env=dict(os.environ, PORT=str(kit["port"])),
                     stdin=subprocess.DEVNULL,
                     stdout=log_fh,
                     stderr=subprocess.STDOUT,
@@ -388,19 +429,22 @@ class GameRunner:
             self._proc = proc
             self._log_fh = log_fh
             self._kit = kit
+            self._blocked = firewall_may_block(kit["port"])
 
         try:
-            wait_health(kit["port"], kit["health"], timeout=health_timeout, proc=proc)
+            wait_health(kit["port"], kit["health"], timeout=health_timeout, proc=proc, name=name)
         except Exception:
-            self.stop()
+            self.stop(game_id)
             raise
 
-        LOG.info("Tower Tumble %s started on port %d (pid %d)", kit["version"], kit["port"], proc.pid)
+        LOG.info("%s %s started on port %d (pid %d)", name, kit["version"], kit["port"], proc.pid)
         return self.info()
 
-    def stop(self, timeout=STOP_TIMEOUT):
-        """Stop the child server: SIGTERM, wait up to `timeout` s, then SIGKILL."""
+    def stop(self, game_id=None, timeout=STOP_TIMEOUT):
+        """Stop the child server: SIGTERM, wait up to `timeout` s, then SIGKILL. With an id: only if that game is on."""
         with self._lock:
+            if game_id is not None and self._kit is not None and self._kit["id"] != game_id:
+                return
             proc = self._proc
             log_fh = self._log_fh
             self._proc = None
@@ -414,7 +458,7 @@ class GameRunner:
                     try:
                         proc.wait(timeout=timeout)
                     except subprocess.TimeoutExpired:
-                        LOG.warning("Tower Tumble pid %d did not exit on SIGTERM; sending SIGKILL", proc.pid)
+                        LOG.warning("Game server pid %d did not exit on SIGTERM; sending SIGKILL", proc.pid)
                         proc.kill()
                         proc.wait(timeout=2.0)
             except (OSError, subprocess.SubprocessError):

@@ -71,7 +71,7 @@ MANIFEST = (
     Dep("network", "NetworkManager", "Settings → Network", apt=("network-manager",), programs=("nmcli",)),
     Dep("rfkill", "rfkill", "Switching Bluetooth on", apt=("rfkill",), programs=("rfkill",)),
     Dep("mpv", "mpv and ffmpeg", "Movies, series and music", apt=("mpv", "ffmpeg"), programs=("mpv", "ffprobe")),
-    Dep("flatpak", "Flatpak", "YouTube and the Tower Tumble browser", apt=("flatpak",), programs=("flatpak",)),
+    Dep("flatpak", "Flatpak", "YouTube and the browser for the party games", apt=("flatpak",), programs=("flatpak",)),
     Dep("heif", "HEIF converter", "iPhone photos", apt=("libheif-examples",), programs=("heif-convert|heif-dec",), optional=True),
     Dep("heif-plugin", "HEIF decoder", "iPhone photos", apt=("libheif-plugin-libde265",), optional=True, quiet=True),
     Dep("airplay", "UxPlay", "AirPlay from an iPhone or Mac", apt=("uxplay",), programs=("uxplay",), optional=True),
@@ -89,14 +89,14 @@ MANIFEST = (
     Dep("apt", "Package tools", "Naming missing packages", programs=("dpkg-query", "apt-cache"), quiet=True),
     Dep("discord", "Discord", "The Discord tile", programs=("discord",), quiet=True),
 
-    Dep("node", "Node.js", "Tower Tumble and music casting", programs=("node",), probe="node", fix="install-music-cast.sh", mb=500),
+    Dep("node", "Node.js", "The party games and music casting", programs=("node",), probe="node", fix="install-music-cast.sh", mb=500),
     Dep("yt-dlp", "yt-dlp", "Music casting", programs=("yt-dlp",), probe="ytdlp", fix="install-music-cast.sh", mb=200),
     Dep("music", "Music receiver", "Music casting", probe="music", fix="install-music-cast.sh", mb=300),
     Dep("streamlink", "Streamlink", "Twitch", programs=("streamlink",), probe="streamlink", fix="install-streamlink.sh", mb=400),
     Dep("engine", "Streaming engine", "Movies and series", probe="engine", fix="install-engine.sh", mb=700),
     Dep("vacuumtube", "VacuumTube", "YouTube", programs=("vacuumtube|VacuumTube",), probe="vacuumtube",
         fix="flatpak:" + VACUUMTUBE, mb=2500),
-    Dep("browser", "Brave browser", "Tower Tumble", probe="browser", fix="flatpak:" + BRAVE, mb=3000),
+    Dep("browser", "Brave browser", "Tower Tumble and Nexus Play", probe="browser", fix="flatpak:" + BRAVE, mb=3000),
 )
 BY_ID = {d.id: d for d in MANIFEST}
 
@@ -133,20 +133,23 @@ def _have_font(pattern):
 
 
 def _have_node():
-    import tower_tumble
+    import game_kits
     try:
-        tower_tumble.pick_node(node_minimum(), local_dir=local_dir(), which=which)
+        game_kits.pick_node(node_minimum(), local_dir=local_dir(), which=which)
         return True
-    except tower_tumble.NodeError:
+    except game_kits.NodeError:
         return False
 
 
 def node_minimum():
-    import tower_tumble
-    try:
-        return tower_tumble.load_kit()["min_node_tuple"]
-    except tower_tumble.KitError:
-        return (20, 10, 0)
+    import game_kits
+    needed = [(20, 10, 0)]
+    for game_id in game_kits.KITS:
+        try:
+            needed.append(game_kits.load_kit(game_id)["min_node_tuple"])
+        except game_kits.KitError:
+            pass
+    return max(needed)
 
 
 def _have_ytdlp():
@@ -201,9 +204,9 @@ def _have_vacuumtube():
 
 
 def _have_browser():
-    import tower_tumble
-    return tower_tumble.find_browser(which=lambda n: which(n) or shutil.which(n, path=str(Path.home() / ".local/bin")),
-                                     flatpak=flatpak_app) is not None
+    import game_kits
+    return game_kits.find_browser(which=lambda n: which(n) or shutil.which(n, path=str(Path.home() / ".local/bin")),
+                                  flatpak=flatpak_app) is not None
 
 
 PROBES = {"inter_font": lambda: _have_font("Inter") or _have_font("Inter Variable"),
@@ -482,7 +485,8 @@ class Keeper:
         self.enabled, self.clock = enabled, clock
         self.next_at = clock() + 60         # let Home come up first
         self.retry = True                   # a start (so also an update) tries everything again
-        self.active = self.paused = self.wanted = False
+        self.active = self.paused = False
+        self.wanted = None      # the game somebody opened without a browser
         self.overdue = False                # started although the TV is busy: then being busy doesn't hold it
         self.seen = None
         self.started = 0.0
@@ -506,11 +510,11 @@ class Keeper:
         with locked(self.data) as free:
             return not free
 
-    def want_browser(self):
-        """Tower Tumble was opened without a browser: fetch it now, and say when it is there."""
+    def want_browser(self, game):
+        """A party game was opened without a browser: fetch it now, and say when it is there."""
         if not self.enabled:
             return False
-        self.wanted = self.retry = True
+        self.wanted, self.retry = game, True
         self.next_at = min(self.next_at, self.clock())
         return True
 
@@ -560,9 +564,9 @@ class Keeper:
         if fixed and self.installed:
             self.installed(fixed)
         if self.wanted:
-            self.wanted = False
+            game, self.wanted = self.wanted, None
             failed = state.get("fails", {}).get("browser")
-            self.notify("Could not get the Tower Tumble browser: it %s" % failed["why"] if failed else "Tower Tumble is ready to play")
+            self.notify("Could not get the browser for %s: it %s" % (game, failed["why"]) if failed else "%s is ready to play" % game)
 
     def _tell(self):
         """Once per change, remembered across restarts."""

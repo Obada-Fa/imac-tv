@@ -34,6 +34,7 @@ BUILTINS = [
     ("twitch", "Twitch", "screen"),
     ("games", "Games", "screen"),
     ("tower-tumble", "Tower Tumble", "game"),
+    ("nexus-play", "Nexus Play", "game"),      # in the Games screen and All apps; Home gets no tile of its own accord
     ("youtube", "YouTube", "app"),
     ("discord", "Discord", "app"),
     ("calculator", "Calculator", "screen"),
@@ -319,6 +320,8 @@ def _decorate(catalog):
             item.update(description="Calculate using your remote", utility=True)
         elif app_id == "tower-tumble":
             item.update(description="Party artillery game · Phones are controllers")
+        elif app_id == "nexus-play":
+            item.update(description="Six party games · Up to 8 phones are controllers")
     return catalog
 
 

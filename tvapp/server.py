@@ -38,6 +38,7 @@ import backgrounds
 import wallpapers
 import browser
 import nowplaying
+import game_kits
 import music_cast
 import phone_sharing
 import wifi
@@ -46,7 +47,6 @@ import phonemic
 import audio_output
 import phonespeaker
 import sysinfo
-import tower_tumble
 import twitch
 import youtube_volume
 import widgets
@@ -175,8 +175,8 @@ def window_for(app):
         return next((w for w in windows() if apps.matches_window(app, w["class"]) and w["title"] != "Nexus TV"), None)
     if app == "player":
         return next((w for w in windows() if w["class"].startswith("mpv") or "mpv" in w["class"].split(".")), None)
-    if app == tower_tumble.GAME_ID:
-        return next((w for w in windows() if tower_tumble.WM_CLASS.lower() in w["class"]), None)
+    if app in game_kits.KITS:
+        return next((w for w in windows() if game_kits.KITS[app].wm_class.lower() in w["class"]), None)
     return None
 
 
@@ -518,7 +518,8 @@ class Controller:
         self.buffering = None
         self.proc = None
         self.session = None
-        self.tower_tumble = tower_tumble.GameRunner()
+        self.games = game_kits.GameRunner()
+        self.games_lock = threading.Lock()      # one game closes before the next one starts
         self.health_monitor = media_health.Monitor()
         self.health_suggestion = None
         self.health_requests = set()
@@ -835,12 +836,12 @@ class Controller:
                     self._save_json(self.timer_path, self.timer)
                     threading.Thread(target=self._power_off, daemon=True).start()
                 if self.app != "home" and self.phase == "ready" and time.monotonic() - self.started > 12 and not window_for(self.app) and not playback()["active"]:
-                    was_tt = self.app == tower_tumble.GAME_ID
+                    closed = self.app
                     self.app, self.phase, self.error = "home", "ready", "The app closed."
                     self.generation += 1
                     self._save_json(self.selection_path, {"boot_id": BOOT_ID, "app": "home"})
-                    if was_tt and getattr(self, "tower_tumble", None):
-                        threading.Thread(target=self.tower_tumble.stop, daemon=True).start()
+                    if closed in game_kits.KITS:
+                        threading.Thread(target=self._leave_game, args=(closed,), daemon=True).start()
                     threading.Thread(target=self._show_home, daemon=True).start()
                 if self.app == "home" and not window_for("home") and not self.home_lock.locked():
                     threading.Thread(target=self._show_home, daemon=True).start()
@@ -894,50 +895,72 @@ class Controller:
         LOG.warning("YouTube did not close, so its own volume stays active")
         return win
 
-    def _stop_tower_tumble(self):
-        """Close the Tower Tumble kiosk window and stop its Node server (SIGTERM -> SIGKILL)."""
+    def _stop_game(self, game):
+        """Close a party game's kiosk window (also one that is still opening) and stop its Node server (SIGTERM ->
+        SIGKILL). Call it with games_lock held."""
         try:
             for sig, wait in ((None, 2.0), (signal.SIGTERM, 2.0), (signal.SIGKILL, 1.0)):
-                win = window_for(tower_tumble.GAME_ID)
-                if not win:
+                win = window_for(game)
+                if not win and not game_kits.browser_pids(game):
                     break
                 if sig is None:
+                    if not win:
+                        continue
                     command(["wmctrl", "-i", "-c", win["id"]], check=False)
                 else:
-                    for pid in tower_tumble.browser_pids():
+                    for pid in game_kits.browser_pids(game):
                         with contextlib.suppress(ProcessLookupError, PermissionError):
                             os.kill(pid, sig)
                 deadline = time.monotonic() + wait
-                while time.monotonic() < deadline and window_for(tower_tumble.GAME_ID):
+                while time.monotonic() < deadline and (window_for(game) or game_kits.browser_pids(game)):
                     time.sleep(0.15)
         except Exception:
-            LOG.exception("Could not close Tower Tumble window")
-        if getattr(self, "tower_tumble", None):
-            self.tower_tumble.stop()
+            LOG.exception("Could not close the window of %s", game)
+        self.games.stop(game)
 
-    def _launch_tower_tumble(self, generation, leaving=None):
+    def _leave_game(self, game):
+        with self.games_lock:
+            if self.app != game:                # not opened again in the meantime
+                self._stop_game(game)
+
+    def stop_games(self):
+        """The controller ends: take whatever game is on with it."""
+        cur = self.games.info()
+        if cur:
+            with self.games_lock:
+                self._stop_game(cur["id"])
+
+    def _launch_game(self, game, generation, leaving=None):
+        name = game_kits.KITS[game].name
         try:
-            if not tower_tumble.find_browser() and self.deps.want_browser():
-                raise RuntimeError("Getting a browser for Tower Tumble. The TV says when it is ready.")
-            win = window_for(tower_tumble.GAME_ID)
-            if self.tower_tumble.running() and win:
+            if not game_kits.find_browser() and self.deps.want_browser(name):
+                raise RuntimeError(f"Getting a browser for {name}. The TV says when it is ready.")
+            with self.games_lock:
                 with self.lock:
                     if generation != self.generation:
                         return
-                    activate(win)
-                    self.phase, self.error = "ready", ""
-                return
-            info = self.tower_tumble.start(data_dir=DATA)
-            if not win:
-                app_cmd = tower_tumble.find_browser_cmd(info["host_url"], DATA)
-                subprocess.Popen(app_cmd, env=DISPLAY_ENV, stdin=subprocess.DEVNULL,
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                 start_new_session=True)
+                for other in game_kits.KITS:
+                    if other != game:
+                        self._stop_game(other)
+                win = window_for(game)
+                if self.games.running(game) and win:
+                    with self.lock:
+                        if generation != self.generation:
+                            return
+                        activate(win)
+                        self.phase, self.error = "ready", ""
+                    return
+                info = self.games.start(game, data_dir=DATA)
+                if not win and not game_kits.browser_pids(game):
+                    app_cmd = game_kits.find_browser_cmd(game, info["host_url"], DATA)
+                    subprocess.Popen(app_cmd, env=DISPLAY_ENV, stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     start_new_session=True)
             for _ in range(90):
                 with self.lock:
                     if generation != self.generation:
                         return
-                win = window_for(tower_tumble.GAME_ID)
+                win = window_for(game)
                 if win:
                     with self.lock:
                         if generation != self.generation:
@@ -949,19 +972,21 @@ class Controller:
                         minimize(left)
                     return
                 time.sleep(0.5)
-            raise RuntimeError("Tower Tumble did not open")
+            raise RuntimeError(f"{name} did not open")
         except Exception as exc:
-            self.tower_tumble.stop()
-            msg = str(exc) or "Could not start Tower Tumble"
             with self.lock:
-                if generation == self.generation:
-                    self.app, self.phase, self.error = "home", "ready", msg
+                if generation != self.generation:
+                    return
+                msg = str(exc) or f"Could not start {name}"
+                self.app, self.phase, self.error = "home", "ready", msg
+            with self.games_lock:
+                self._stop_game(game)
             self._ui_request("notice", text=msg, kind="warning", secs=6)
             self._show_home()
 
     def _launch(self, app, generation, leaving=None):
-        if app == tower_tumble.GAME_ID:
-            return self._launch_tower_tumble(generation, leaving)
+        if app in game_kits.KITS:
+            return self._launch_game(app, generation, leaving)
         try:
             win = window_for(app)
             if app == "youtube" and win:
@@ -997,13 +1022,13 @@ class Controller:
             self._show_home()
 
     def select(self, app):
-        if app != "home" and app != tower_tumble.GAME_ID and app not in APPS and not apps.lookup(app):
+        if app != "home" and app not in game_kits.KITS and app not in APPS and not apps.lookup(app):
             raise ValueError("Unknown app")
         trace(f"select {app} start")
         self._end_playback()
         with self.lock:
             leaving = self.app if str(self.app).startswith("desktop:") and app != self.app else None
-            leaving_tt = self.app == tower_tumble.GAME_ID and app != tower_tumble.GAME_ID
+            leaving_game = self.app if self.app in game_kits.KITS and app != self.app else None
             self.generation += 1
             generation = self.generation
             self.app, self.phase, self.error = app, "ready" if app == "home" else "opening", ""
@@ -1018,8 +1043,8 @@ class Controller:
             self._save_json(self.selection_path, {"boot_id": BOOT_ID, "app": app})
         self.youtube_link.set_video(app == "youtube")
         self._stop_proc()
-        if leaving_tt:
-            threading.Thread(target=self._stop_tower_tumble, daemon=True).start()
+        if leaving_game:
+            threading.Thread(target=self._leave_game, args=(leaving_game,), daemon=True).start()
         if app == "home":
             self._ui_request("home")
             trace("ui_request written")
@@ -2153,12 +2178,11 @@ class Controller:
         return {"active": active, "mode": mode}
 
     def game_state(self, app=None):
-        """Running game state: Tower Tumble when its server is up, else Home's game.json (Snake)."""
-        tt = getattr(self, "tower_tumble", None)
-        if tt and tt.running():
-            st = tt.status()
-            if st:
-                return st
+        """Running game state: a party game when its server is up, else Home's game.json (Snake)."""
+        games = getattr(self, "games", None)
+        party = games.status() if games else None
+        if party:
+            return party
         if (app if app is not None else self.app) != "home":
             return {"active": False, "name": None}
         path = DATA / "game.json"
@@ -3021,7 +3045,7 @@ class Controller:
                     return handled
             if action == "back" and (self.app == "player" or player):
                 return self.stop_playback("details")
-            if action == "back" and self.app == tower_tumble.GAME_ID:
+            if action == "back" and self.app in game_kits.KITS and not self.games.page_wants_back():
                 return self.select("home")
             if action == "play" and self.app == "home" and not player:
                 raise RuntimeError("Open an app to play video")
@@ -3689,7 +3713,7 @@ def serve():
     for handler in logging.getLogger().handlers:
         handler.addFilter(_RedactFilter())
     CONTROL = Controller()
-    atexit.register(CONTROL._stop_tower_tumble)
+    atexit.register(CONTROL.stop_games)
     if not os.environ.get("IMACTV_DATA_DIR"):  # not in tests: let phones through an active firewall (no-op without the helper)
         threading.Thread(target=music_cast.firewall_helper, args=("open",), daemon=True).start()
     CONTROL.sharing.ensure_airplay()

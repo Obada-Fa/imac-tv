@@ -1,6 +1,11 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
+  // The games that come with the TV and use phones as controllers (tvapp/game_kits.py).
+  const PARTY_ICONS = {
+    'tower-tumble': '<path d="M6 20V6h2.5v2.5h2V6h3v2.5h2V6H18v14z"/><path d="M10 20v-4a2 2 0 0 1 4 0v4"/>',
+    'nexus-play': '<path d="M12 2.8 20 7.4v9.2l-8 4.6-8-4.6V7.4z"/><path d="M10 8.8v6.4l5.2-3.2z"/>',
+  };
   function privateGameUrl(raw) {
     if (typeof raw !== 'string') return '';
     try {
@@ -403,18 +408,27 @@
     // Discord: a big touchpad by default, and the phone mic's mute within thumb reach.
     const discord = Boolean(s.discord) || s.app === 'discord', phoneAudio = s.phone_audio || {};
     const bigpad = discord || desktop;   // desktop apps want the pointer first, like Discord
-    const inTowerTumble = Boolean(s.game && s.game.active && s.game.name === 'tower-tumble');
-    const inSnake = Boolean(s.game && s.game.active && s.game.name !== 'tower-tumble' && s.app === 'home');
-    const inGame = inSnake || inTowerTumble;
+    const party = s.game && s.game.active && PARTY_ICONS[s.game.name] ? s.game : null;   // Tower Tumble or Nexus Play
+    const inSnake = Boolean(s.game && s.game.active && !party && s.app === 'home');
+    const inGame = inSnake || Boolean(party);
     $('hive').classList.toggle('discord', bigpad && !inGame);
     $('hive').classList.toggle('game-on', inGame);
     $('remote').classList.toggle('game-on', inGame);
     $('swipepad').hidden = !inSnake;
-    $('game-join').hidden = !inTowerTumble;
+    $('game-join').hidden = !party;
     $('game-back').hidden = !inGame;
-    if (inTowerTumble) {
-      $('game-join-title').textContent = (s.game && s.game.title) || 'Tower Tumble';
-      const joinUrl = privateGameUrl(s.game && s.game.join_url);
+    // Nexus Play has menus of its own: Back opens and closes its pause menu, so leaving is a button of its own.
+    const ownMenus = Boolean(party && party.keys);
+    $('game-back').textContent = ownMenus ? 'Back' : 'Back to Home';
+    $('game-home').hidden = $('game-keys').hidden = !ownMenus;
+    if (party) {
+      if ($('game-join').dataset.game !== party.name) {
+        $('game-join').dataset.game = party.name;
+        $('game-join-icon').innerHTML = '<svg viewBox="0 0 24 24">' + PARTY_ICONS[party.name] + '</svg>';
+      }
+      $('game-join-title').textContent = party.title || 'Party game';
+      $('game-join-wall').hidden = !party.firewall;
+      const joinUrl = privateGameUrl(party.join_url);
       const link = $('game-join-link');
       if (joinUrl) {
         link.href = joinUrl;
@@ -2802,8 +2816,8 @@
       ico.innerHTML = '<svg class="builtin-app-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8 7h8M8 11h2M14 11h2M8 15h2M14 15h2M8 18h2M14 18h2"/></svg>';
     } else if (a.id === 'games') {
       ico.innerHTML = '<svg class="builtin-app-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="5"/><path d="M7.5 12h3M9 10.5v3"/><circle cx="15" cy="13" r=".9"/><circle cx="17" cy="11" r=".9"/></svg>';
-    } else if (a.id === 'tower-tumble') {
-      ico.innerHTML = '<svg class="builtin-app-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V6h2.5v2.5h2V6h3v2.5h2V6H18v14z"/><path d="M10 20v-4a2 2 0 0 1 4 0v4"/></svg>';
+    } else if (PARTY_ICONS[a.id]) {
+      ico.innerHTML = '<svg class="builtin-app-icon" viewBox="0 0 24 24" aria-hidden="true">' + PARTY_ICONS[a.id] + '</svg>';
     } else {
       ico.classList.add('blank'); ico.textContent = (a.name || '?').trim().charAt(0).toUpperCase();
     }
