@@ -11263,23 +11263,23 @@ var require_permessage_deflate = __commonJS({
               throw new Error(`Parameter "${key}" must have only a single value`);
             if (value = value[0], key === "client_max_window_bits") {
               if (value !== !0) {
-                let num = +value;
-                if (!Number.isInteger(num) || num < 8 || num > 15)
+                let num2 = +value;
+                if (!Number.isInteger(num2) || num2 < 8 || num2 > 15)
                   throw new TypeError(
                     `Invalid value for parameter "${key}": ${value}`
                   );
-                value = num;
+                value = num2;
               } else if (!this._isServer)
                 throw new TypeError(
                   `Invalid value for parameter "${key}": ${value}`
                 );
             } else if (key === "server_max_window_bits") {
-              let num = +value;
-              if (!Number.isInteger(num) || num < 8 || num > 15)
+              let num2 = +value;
+              if (!Number.isInteger(num2) || num2 < 8 || num2 > 15)
                 throw new TypeError(
                   `Invalid value for parameter "${key}": ${value}`
                 );
-              value = num;
+              value = num2;
             } else if (key === "client_no_context_takeover" || key === "server_no_context_takeover") {
               if (value !== !0)
                 throw new TypeError(
@@ -11860,8 +11860,8 @@ var require_receiver = __commonJS({
           this._loop = !1;
           return;
         }
-        let buf = this.consume(8), num = buf.readUInt32BE(0);
-        if (num > Math.pow(2, 21) - 1) {
+        let buf = this.consume(8), num2 = buf.readUInt32BE(0);
+        if (num2 > Math.pow(2, 21) - 1) {
           let error = this.createError(
             RangeError,
             "Unsupported WebSocket frame: payload length > 2^53 - 1",
@@ -11872,7 +11872,7 @@ var require_receiver = __commonJS({
           cb(error);
           return;
         }
-        this._payloadLength = num * Math.pow(2, 32) + buf.readUInt32BE(4), this.haveLength(cb);
+        this._payloadLength = num2 * Math.pow(2, 32) + buf.readUInt32BE(4), this.haveLength(cb);
       }
       /**
        * Payload length has been read.
@@ -12644,7 +12644,7 @@ var require_extension = __commonJS({
 var require_websocket2 = __commonJS({
   "node_modules/ws/lib/websocket.js"(exports, module) {
     "use strict";
-    var EventEmitter = __require("events"), https = __require("https"), http = __require("http"), net = __require("net"), tls = __require("tls"), { randomBytes, createHash: createHash3 } = __require("crypto"), { Duplex, Readable } = __require("stream"), { URL: URL2 } = __require("url"), PerMessageDeflate = require_permessage_deflate(), Receiver = require_receiver(), Sender = require_sender(), { isBlob } = require_validation(), {
+    var EventEmitter = __require("events"), https = __require("https"), http = __require("http"), net = __require("net"), tls = __require("tls"), { randomBytes: randomBytes2, createHash: createHash3 } = __require("crypto"), { Duplex, Readable } = __require("stream"), { URL: URL2 } = __require("url"), PerMessageDeflate = require_permessage_deflate(), Receiver = require_receiver(), Sender = require_sender(), { isBlob } = require_validation(), {
       BINARY_TYPES,
       CLOSE_TIMEOUT,
       EMPTY_BUFFER,
@@ -13022,7 +13022,7 @@ var require_websocket2 = __commonJS({
         emitErrorAndClose(websocket, err);
         return;
       }
-      let defaultPort = isSecure ? 443 : 80, key = randomBytes(16).toString("base64"), request = isSecure ? https.request : http.request, protocolSet = /* @__PURE__ */ new Set(), perMessageDeflate;
+      let defaultPort = isSecure ? 443 : 80, key = randomBytes2(16).toString("base64"), request = isSecure ? https.request : http.request, protocolSet = /* @__PURE__ */ new Set(), perMessageDeflate;
       if (opts.createConnection = opts.createConnection || (isSecure ? tlsConnect : netConnect), opts.defaultPort = opts.defaultPort || defaultPort, opts.port = parsedUrl.port || defaultPort, opts.host = parsedUrl.hostname.startsWith("[") ? parsedUrl.hostname.slice(1, -1) : parsedUrl.hostname, opts.headers = {
         ...opts.headers,
         "Sec-WebSocket-Version": opts.protocolVersion,
@@ -17486,11 +17486,11 @@ var require_yeast = __commonJS({
     exports.decode = decode;
     exports.yeast = yeast;
     var alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_".split(""), length = 64, map = {}, seed = 0, i = 0, prev;
-    function encode(num) {
+    function encode(num2) {
       let encoded = "";
       do
-        encoded = alphabet[num % length] + encoded, num = Math.floor(num / length);
-      while (num > 0);
+        encoded = alphabet[num2 % length] + encoded, num2 = Math.floor(num2 / length);
+      while (num2 > 0);
       return encoded;
     }
     function decode(str) {
@@ -19277,6 +19277,234 @@ var TOWER_NAME, towerPort, isTicket, init_server3 = __esm({
   }
 });
 
+// src/lib/songs/relay.js
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createReadStream, createWriteStream, mkdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+function cleanName(value) {
+  let given = typeof value == "string" ? value : "", text = given ? (given.length > 2e3 ? given.slice(0, 1e3) + given.slice(-100) : given).toWellFormed().replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, "").replace(/[\\/]/g, " ").trim() : "", all = Array.from(text);
+  return (all.length <= 120 ? text : all.slice(0, 110).join("") + all.slice(-10).join("")) || "Song";
+}
+function ownPage(headers, pagePort) {
+  let { origin, host } = headers;
+  if (origin === void 0) return !0;
+  try {
+    let from = new URL(origin), here = new URL(`http://${host}`);
+    return from.protocol === "http:" && from.hostname === here.hostname && atHome(here.hostname) && (from.host === here.host || pagePort !== "" && (from.port || "80") === pagePort);
+  } catch {
+    return !1;
+  }
+}
+function createRelay({ name, pagePort, toHost }) {
+  let dir = join(tmpdir(), `nexus-songs-${name}`);
+  (() => {
+    try {
+      rmSync(dir, { recursive: !0, force: !0 });
+    } catch {
+    }
+  })();
+  let all = /* @__PURE__ */ new Map(), sweeper = null, live = () => [...all.values()].filter((t) => t.state !== "done");
+  function end(t, why = "", text = "") {
+    if (t.state === "done") return;
+    let complete = t.state === "waiting";
+    if (t.state = "done", t.why = why, t.text = text, t.until = Date.now() + LIMITS2.told, t.key = t.ticket = "", t.out && (t.out.once("close", () => remove(t)), t.out.destroy(), t.out = null), t.res && !t.res.headersSent) {
+      t.res.writeHead(409, { ...t.cors, Connection: "close" }), t.res.end();
+      let req = t.req;
+      setTimeout(() => req.destroy(), 500).unref();
+    }
+    t.req = t.res = null, remove(t), why && toHost(t.room, "song_gone", { id: t.id, complete });
+  }
+  let remove = (t) => {
+    try {
+      rmSync(join(dir, t.id), { force: !0 });
+    } catch {
+    }
+  };
+  function sweep() {
+    let now = Date.now();
+    for (let t of all.values())
+      t.state === "done" ? now > t.until && all.delete(t.id) : now - t.began > LIMITS2.held ? end(t, "slow") : (t.state === "offered" && now - t.began > LIMITS2.ticket || t.state === "sending" && t.room.songOpen && now - t.moved > LIMITS2.stall) && end(t, "lost");
+    all.size || (clearInterval(sweeper), sweeper = null);
+  }
+  function offer(room, player, { name: name2, size, modified }) {
+    if (!room.hostSocketId || room.currentGame?.gameName !== "ArrowJam") return { ok: !1, why: "closed" };
+    if (!Number.isSafeInteger(size) || size <= 0) return { ok: !1, why: "empty" };
+    if (size > LIMITS2.bytes) return { ok: !1, why: "large" };
+    if (!room.songOpen) return { ok: !1, why: "playing" };
+    if (room.songCount ??= /* @__PURE__ */ new Map(), (room.songCount.get(player.id) ?? 0) >= LIMITS2.perPhone) return { ok: !1, why: "many" };
+    let now = live(), here = now.filter((t2) => t2.room === room);
+    if (here.some((t2) => t2.playerId === player.id)) return { ok: !1, why: "crowd" };
+    if (here.length >= LIMITS2.atOnce || now.reduce((n, t2) => n + t2.size, 0) + size > LIMITS2.disk) return { ok: !1, why: "crowd" };
+    let t = {
+      id: secret(),
+      ticket: secret(),
+      key: secret(),
+      room,
+      playerId: player.id,
+      from: player.name,
+      size,
+      got: 0,
+      state: "offered",
+      why: "",
+      text: "",
+      began: Date.now(),
+      moved: Date.now(),
+      until: 0,
+      out: null,
+      req: null,
+      res: null,
+      cors: {},
+      name: cleanName(name2),
+      modified: Number.isSafeInteger(modified) && modified > 0 ? modified : 0
+    };
+    return all.set(t.id, t), room.songCount.set(player.id, (room.songCount.get(player.id) ?? 0) + 1), sweeper ??= setInterval(sweep, Math.min(1e3, LIMITS2.stall / 4, LIMITS2.ticket / 4)).unref(), toHost(room, "song_incoming", { id: t.id, from: t.from }), { ok: !0, id: t.id, ticket: t.ticket };
+  }
+  function receive(t, req, res) {
+    t.ticket = "", t.state = "sending", t.req = req, t.res = res, t.moved = Date.now();
+    let gone = () => end(t, "lost");
+    try {
+      mkdirSync(dir, { recursive: !0, mode: 448 }), t.out = createWriteStream(join(dir, t.id), { flags: "wx", mode: 384 });
+    } catch {
+      end(t, "disk");
+      return;
+    }
+    t.out.on("error", () => end(t, "disk")), t.out.on("drain", () => {
+      t.moved = Date.now(), t.room.songOpen && req.resume();
+    }), req.on("data", (chunk) => {
+      if (t.state === "sending") {
+        if (t.got += chunk.length, t.moved = Date.now(), t.got > t.size) {
+          end(t, "large");
+          return;
+        }
+        (!t.out.write(chunk) || !t.room.songOpen) && req.pause();
+      }
+    }), req.on("end", () => {
+      if (t.state !== "sending") return;
+      if (t.got !== t.size) {
+        gone();
+        return;
+      }
+      let out = t.out;
+      t.out = null, out.end(() => {
+        if (t.state !== "sending") {
+          remove(t);
+          return;
+        }
+        t.state = "waiting", t.req = t.res = null, res.writeHead(204, t.cors), res.end(), ready(t);
+      });
+    }), req.on("error", gone), res.on("close", () => {
+      t.state === "sending" && t.res === res && !res.writableEnded && gone();
+    }), t.room.songOpen || req.pause();
+  }
+  let ready = (t) => toHost(t.room, "song_ready", { id: t.id, key: t.key, from: t.from, name: t.name, size: t.size, modified: t.modified });
+  function http(req, res) {
+    if (!req.url?.startsWith("/song/")) return !1;
+    let origin = req.headers.origin, no = (status) => (res.writeHead(status, { ...cors, Connection: "close" }), res.end(), req.method === "POST" && setTimeout(() => req.destroy(), 500).unref(), !0), cors = { "Cache-Control": "no-store" };
+    if (!ownPage(req.headers, pagePort)) return no(403);
+    if (origin !== void 0 && (cors = { ...cors, "Access-Control-Allow-Origin": origin, Vary: "Origin" }), req.method === "OPTIONS")
+      return res.writeHead(204, { ...cors, "Access-Control-Allow-Methods": "GET, POST", "Access-Control-Allow-Headers": "authorization, content-type", "Access-Control-Max-Age": "600" }), res.end(), !0;
+    let t = all.get(/^\/song\/([0-9a-f]{32})$/.exec(req.url)?.[1]);
+    if (req.method === "POST")
+      return !t || t.state !== "offered" || !matches(req.headers.authorization, t.ticket) ? no(403) : Number(req.headers["content-length"] ?? t.size) !== t.size ? (end(t, "large"), no(413)) : (t.cors = cors, receive(t, req, res), !0);
+    if (req.method === "GET") {
+      if (!t || t.state !== "waiting" || !matches(req.headers.authorization, t.key)) return no(403);
+      let file = createReadStream(join(dir, t.id));
+      return file.on("error", () => {
+        res.headersSent ? res.destroy() : no(500), end(t, "disk");
+      }), file.once("open", () => {
+        res.writeHead(200, { ...cors, "Content-Type": "application/octet-stream", "Content-Length": String(t.size), "X-Content-Type-Options": "nosniff" }), file.pipe(res);
+      }), res.on("close", () => file.destroy()), !0;
+    }
+    return no(405);
+  }
+  function listen(socket, me, asks) {
+    let player = () => {
+      let { room, playerId, isHost } = me();
+      return room && !isHost && room.seats.get(playerId)?.socketId === socket.id && ownPage(socket.handshake.headers, pagePort) ? room.players.get(playerId) : null;
+    }, host = () => {
+      let { room } = me();
+      return room && room.hostSocketId === socket.id ? room : null;
+    }, mine = (id) => {
+      let p = player(), t = p && all.get(id);
+      return t && t.room === me().room && t.playerId === p.id ? t : null;
+    }, theirs = (id) => {
+      let room = host(), t = room && all.get(id);
+      return t && t.room === room && t.state === "waiting" ? t : null;
+    };
+    socket.on("song_offer", (payload, ack) => {
+      if (typeof ack != "function") return;
+      let p = player(), { room } = me();
+      asks.take(performance.now()) ? ack(p && payload.roomCode === me().roomCode ? offer(room, p, payload) : { ok: !1, why: "join" }) : ack({ ok: !1, why: "crowd" });
+    }), socket.on("song_status", ({ id }, ack) => {
+      if (typeof ack != "function") return;
+      if (!player()) {
+        ack({ state: "join" });
+        return;
+      }
+      let t = mine(id);
+      ack(t ? { state: t.state, why: t.why, text: t.text } : { state: "done", why: "lost", text: "" });
+    }), socket.on("song_cancel", ({ id }) => {
+      let t = mine(id);
+      t && end(t, "cancel");
+    }), socket.on("song_taking", ({ open }) => {
+      let room = host();
+      if (room) {
+        room.songOpen = open === !0;
+        for (let t of live()) t.room === room && t.state === "sending" && room.songOpen ? (t.moved = Date.now(), t.out?.writableNeedDrain || t.req.resume()) : t.room === room && t.state === "sending" && t.req.pause();
+      }
+    }), socket.on("song_taken", ({ id }) => {
+      let t = theirs(id);
+      t && (t.key = "", remove(t));
+    }), socket.on("song_result", ({ id, why, text }) => {
+      let t = theirs(id);
+      t && end(t, ["", "there", "full", "no"].includes(why) ? why : "no", typeof text == "string" ? text.slice(0, 120) : "");
+    });
+  }
+  return {
+    http,
+    listen,
+    dir,
+    /** The player left or their seat ran out. A song that has arrived whole still goes to the TV. */
+    dropPlayer(room, playerId) {
+      for (let t of live()) t.room === room && t.playerId === playerId && t.state !== "waiting" && end(t, "lost");
+    },
+    /** The TV is gone, or ArrowJam or the room is over. */
+    dropRoom(room, why) {
+      for (let t of live()) t.room === room && end(t, why);
+      room.songOpen = !1;
+    }
+  };
+}
+var num, LIMITS2, secret, matches, atHome, init_relay = __esm({
+  "src/lib/songs/relay.js"() {
+    "use strict";
+    num = (name, or) => Number(process.env[name]) || or, LIMITS2 = {
+      bytes: num("SONG_MAX_BYTES", 200 * 1024 * 1024),
+      // one file, as in src/lib/rhythm/library.ts
+      atOnce: num("SONG_AT_ONCE", 4),
+      // under way in one room; one per phone
+      disk: num("SONG_MAX_DISK", 600 * 1024 * 1024),
+      // all temporary files together
+      perPhone: num("SONG_PER_PHONE", 40),
+      // accepted from one player while the room lives
+      ticket: num("SONG_TICKET_MS", 2e4),
+      // to begin sending
+      stall: num("SONG_STALL_MS", 2e4),
+      // no byte arrives
+      held: num("SONG_HELD_MS", 30 * 6e4),
+      // from the offer until the TV has it, whatever happens
+      told: 2 * 6e4
+      // how long a phone can still ask how it ended
+    }, secret = () => randomBytes(16).toString("hex"), matches = (given, real) => {
+      if (typeof given != "string" || !given.startsWith("Bearer ")) return !1;
+      let a = Buffer.from(given.slice(7)), b = Buffer.from(real);
+      return a.length === b.length && timingSafeEqual(a, b);
+    };
+    atHome = (host) => /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:.]+\]|localhost|[a-z0-9-]+|[a-z0-9.-]+\.(local|lan|home|home\.arpa|ts\.net))$/i.test(host);
+  }
+});
+
 // src/lib/device.ts
 function isControllerRequest(userAgent, chMobile) {
   return chMobile === "?1" || MOBILE_UA.test(userAgent ?? "");
@@ -19297,10 +19525,10 @@ __export(site_exports, {
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
-import { extname, join } from "node:path";
+import { extname, join as join2 } from "node:path";
 function readSite(dir, base = "", files = /* @__PURE__ */ new Map()) {
   for (let entry of readdirSync(dir, { withFileTypes: !0 })) {
-    let path = `${base}/${entry.name}`, file = join(dir, entry.name);
+    let path = `${base}/${entry.name}`, file = join2(dir, entry.name);
     if (entry.isDirectory()) readSite(file, path, files);
     else if (entry.isFile()) {
       let body = readFileSync(file), type = TYPES[extname(entry.name)] ?? "application/octet-stream";
@@ -19396,7 +19624,7 @@ function holdSeat(roomCode, room, playerId) {
   clearTimeout(seat.timer), seat.timer = room.hostSocketId ? setTimeout(() => removePlayer(roomCode, room, playerId), SEAT_HOLD_MS) : null;
 }
 function closeRoom(roomCode, room, message) {
-  clearTimeout(room.hostTimer), io2.to(roomCode).emit("room_closed", { message });
+  clearTimeout(room.hostTimer), songs.dropRoom(room, "tv"), io2.to(roomCode).emit("room_closed", { message });
   for (let [id, seat] of room.seats) {
     clearTimeout(seat.timer);
     let playerSocket = io2.sockets.sockets.get(seat.socketId);
@@ -19405,7 +19633,7 @@ function closeRoom(roomCode, room, message) {
   rooms.delete(roomCode);
 }
 function hostGone(roomCode, room) {
-  room.hostSocketId = null, room.currentGame && (room.session.interrupted = room.currentGame.gameName, room.currentGame = null, room.session.revision++), room.session.paused = !1, room.session.confirm = null, room.session.rules = !1;
+  songs.dropRoom(room, "tv"), room.hostSocketId = null, room.currentGame && (room.session.interrupted = room.currentGame.gameName, room.currentGame = null, room.session.revision++), room.session.paused = !1, room.session.confirm = null, room.session.rules = !1;
   for (let seat of room.seats.values())
     clearTimeout(seat.timer), seat.timer = null;
   room.hostTimer = setTimeout(() => {
@@ -19426,7 +19654,7 @@ function removePlayer(roomCode, room, playerId) {
   let player = room.players.get(playerId);
   if (!player) return;
   let seat = room.seats.get(playerId);
-  clearTimeout(seat.timer), seat.playerKey && (room.past.delete(seat.playerKey), room.past.set(seat.playerKey, player), room.past.size > 32 && room.past.delete(room.past.keys().next().value)), room.players.delete(playerId), room.seats.delete(playerId), room.leadId === playerId && (room.leadId = null), broadcast(room), console.log(`[P] ${player.name} left room ${roomCode}`), io2.to(room.hostSocketId).emit("player_left", { playerId, totalPlayers: room.players.size });
+  clearTimeout(seat.timer), seat.playerKey && (room.past.delete(seat.playerKey), room.past.set(seat.playerKey, player), room.past.size > 32 && room.past.delete(room.past.keys().next().value)), room.players.delete(playerId), room.seats.delete(playerId), songs.dropPlayer(room, playerId), room.leadId === playerId && (room.leadId = null), broadcast(room), console.log(`[P] ${player.name} left room ${roomCode}`), io2.to(room.hostSocketId).emit("player_left", { playerId, totalPlayers: room.players.size });
 }
 function freeName(room) {
   let taken = new Set([...room.players.values()].map((p) => p.name)), n = 1;
@@ -19443,7 +19671,7 @@ function findSeat(room, playerKey, tabKey) {
   let mine = [...room.seats].filter(([, seat]) => seat.playerKey === playerKey);
   return (mine.find(([, seat]) => isKey(tabKey) && seat.tabKey === tabKey) ?? mine.find(([, seat]) => !seat.socketId))?.[0] ?? null;
 }
-var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_HOLD_MS, tagOf, forHost, isKey, init_server4 = __esm({
+var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS, HOST_HOLD_MS, tagOf, forHost, isKey, init_server4 = __esm({
   async "server.js"() {
     "use strict";
     init_wrapper();
@@ -19453,6 +19681,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_
     init_server2();
     init_game_count();
     init_server3();
+    init_relay();
     PORT = Number(process.env.SOCKET_PORT || 3001), HOST = "0.0.0.0", site = process.env.NEXUS_WWW ? (await Promise.resolve().then(() => (init_site(), site_exports))).openSite(process.env.NEXUS_WWW, onlyRoom) : null, rooms = /* @__PURE__ */ new Map(), PLAYER_COLORS = [
       "#FF5A5F",
       // red
@@ -19470,17 +19699,22 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_
       // white
       "#FF6FD0"
       // pink
-    ], httpServer = createServer((req, res) => {
+    ], songs = createRelay({ name: PORT, pagePort: site ? "" : process.env.PAGE_PORT || "3000", toHost: (room, event, payload) => {
+      room.hostSocketId && io2.to(room.hostSocketId).emit(event, payload);
+    } }), httpServer = createServer((req, res) => {
       if (req.url === "/health") {
         res.writeHead(200, { "Content-Type": "application/json" }), res.end(JSON.stringify({ ok: !0, status: "ok", rooms: rooms.size, playing: ownRooms().some(([, room]) => room.currentGame) }));
         return;
       }
-      if (site) {
-        site(req, res);
-        return;
+      if (!songs.http(req, res)) {
+        if (site) {
+          site(req, res);
+          return;
+        }
+        res.writeHead(404), res.end();
       }
-      res.writeHead(404), res.end();
     });
+    httpServer.requestTimeout = 35 * 6e4;
     io2 = new Server(httpServer, {
       serveClient: !1,
       // The pages bring their own.
@@ -19680,12 +19914,12 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_
         let roomCode = socket.data.roomCode;
         if (!roomCode) return;
         let room = rooms.get(roomCode);
-        !room || room.hostSocketId !== socket.id || (room.currentGame = { gameIndex, gameName }, room.session.interrupted = "", room.session.rules = rules === !0, room.session.paused = !1, room.session.confirm = null, room.session.revision++, broadcast(room), io2.to(roomCode).except(socket.id).emit("game_started", { gameIndex, gameName }));
+        !room || room.hostSocketId !== socket.id || (room.currentGame = { gameIndex, gameName }, gameName !== "ArrowJam" && songs.dropRoom(room, "closed"), room.session.interrupted = "", room.session.rules = rules === !0, room.session.paused = !1, room.session.confirm = null, room.session.revision++, broadcast(room), io2.to(roomCode).except(socket.id).emit("game_started", { gameIndex, gameName }));
       }), socket.on("game_ended", () => {
         let roomCode = socket.data.roomCode;
         if (!roomCode) return;
         let room = rooms.get(roomCode);
-        !room || room.hostSocketId !== socket.id || (room.currentGame = null, room.session.rules = !1, room.session.paused = !1, room.session.confirm = null, room.session.revision++, broadcast(room), io2.to(roomCode).emit("game_ended"));
+        !room || room.hostSocketId !== socket.id || (room.currentGame = null, songs.dropRoom(room, "closed"), room.session.rules = !1, room.session.paused = !1, room.session.confirm = null, room.session.revision++, broadcast(room), io2.to(roomCode).emit("game_ended"));
       }), socket.on("slither_status", (payload) => {
         let room = rooms.get(socket.data.roomCode);
         !room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId) || io2.to(payload.playerId).volatile.emit("slither_status", payload);
@@ -19728,7 +19962,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_
         if (!room || !room.hostSocketId || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || !action || typeof action != "object") return;
         let level = (v) => v === 0 || v === 1 || v === 2, clean = action.kind === "hello" && level(action.level) && Number.isFinite(action.shift) ? { kind: "hello", level: action.level, shift: Math.max(-40, Math.min(40, Math.round(action.shift))) } : action.kind === "level" && level(action.value) ? { kind: "level", value: action.value } : action.kind === "key" && ["up", "down", "left", "right", "ok"].includes(action.key) && controls(room, socket) ? { kind: "key", key: action.key } : null;
         !clean || !actions.take(performance.now()) || io2.to(room.hostSocketId).emit("player_rhythm_action", { playerId: socket.data.playerId, action: clean });
-      });
+      }), songs.listen(socket, () => ({ room: rooms.get(socket.data.roomCode), roomCode: socket.data.roomCode, playerId: socket.data.playerId, isHost: socket.data.isHost }), new Bucket(10, 2));
       let asks = new Bucket(4, 1);
       socket.on("tower_ask", ({ roomCode }) => {
         let room = rooms.get(roomCode);
@@ -19790,7 +20024,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, httpServer, io2, SEAT_HOLD_MS, HOST_
 });
 
 // scripts/kit-server.mjs
-import { join as join2 } from "node:path";
-process.env.NEXUS_WWW = join2(import.meta.dirname, "www");
+import { join as join3 } from "node:path";
+process.env.NEXUS_WWW = join3(import.meta.dirname, "www");
 process.env.SOCKET_PORT = process.env.PORT || "8091";
 await init_server4().then(() => server_exports);
