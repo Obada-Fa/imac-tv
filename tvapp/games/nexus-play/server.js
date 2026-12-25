@@ -19224,8 +19224,8 @@ var median, LIMITS, PhoneTrust, Bucket, init_trust = __esm({
 // src/lib/dots/server.js
 function cleanDotsInput(action) {
   if (!action || typeof action != "object") return null;
-  let { kind, at, to, from, share, what, dir } = action;
-  return kind === "ready" ? { kind } : kind === "pick" && place(at) ? { kind, at } : kind === "go" && country(to) && (from === -1 || country(from)) && Number.isFinite(share) ? { kind, to, from, share: Math.max(0.1, Math.min(1, share)) } : kind === "build" && BUILDINGS.includes(what) ? { kind, what } : kind === "place" && place(at) ? { kind, at } : kind === "train" && UNITS.includes(what) ? { kind, what } : kind === "lobby" && (what === "cpus" || what === "length") && (dir === 1 || dir === -1) ? { kind, what, dir } : null;
+  let { kind, at, to, army, share, what, dir } = action;
+  return kind === "ready" ? { kind } : kind === "pick" && place(at) ? { kind, at } : kind === "go" && country(to) && Number.isInteger(army) && army >= -1 && army < 1e9 && Number.isFinite(share) ? { kind, to, army, share: Math.max(0.1, Math.min(1, share)) } : kind === "build" && BUILDINGS.includes(what) ? { kind, what } : kind === "place" && place(at) ? { kind, at } : kind === "train" && UNITS.includes(what) ? { kind, what } : kind === "lobby" && (what === "cpus" || what === "length") && (dir === 1 || dir === -1) ? { kind, what, dir } : null;
 }
 var BUILDINGS, UNITS, place, country, init_server = __esm({
   "src/lib/dots/server.js"() {
