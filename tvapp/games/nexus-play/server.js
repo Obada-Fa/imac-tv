@@ -19224,13 +19224,13 @@ var median, LIMITS, PhoneTrust, Bucket, init_trust = __esm({
 // src/lib/dots/server.js
 function cleanDotsInput(action) {
   if (!action || typeof action != "object") return null;
-  let { kind, at, share, what, dir } = action;
-  return kind === "ready" ? { kind } : kind === "pick" && place(at) ? { kind, at } : kind === "army" && place(at) && Number.isFinite(share) ? { kind, at, share: Math.max(0.1, Math.min(1, share)) } : kind === "build" && place(at) && BUILDINGS.includes(what) ? { kind, what, at } : kind === "fire" && place(at) && BOMBS.includes(what) ? { kind, what, at } : kind === "lobby" && (what === "cpus" || what === "length") && (dir === 1 || dir === -1) ? { kind, what, dir } : null;
+  let { kind, at, to, from, share, what, dir } = action;
+  return kind === "ready" ? { kind } : kind === "pick" && place(at) ? { kind, at } : kind === "go" && country(to) && (from === -1 || country(from)) && Number.isFinite(share) ? { kind, to, from, share: Math.max(0.1, Math.min(1, share)) } : kind === "build" && BUILDINGS.includes(what) ? { kind, what } : kind === "place" && place(at) ? { kind, at } : kind === "train" && UNITS.includes(what) ? { kind, what } : kind === "lobby" && (what === "cpus" || what === "length") && (dir === 1 || dir === -1) ? { kind, what, dir } : null;
 }
-var BUILDINGS, BOMBS, place, init_server = __esm({
+var BUILDINGS, UNITS, place, country, init_server = __esm({
   "src/lib/dots/server.js"() {
     "use strict";
-    BUILDINGS = ["base", "city", "mine"], BOMBS = ["rocket", "atom"], place = (at) => Number.isInteger(at) && at >= 0 && at < 2e4;
+    BUILDINGS = ["hq", "works", "barracks", "tower", "factory"], UNITS = ["soldier", "tank"], place = (at) => Number.isInteger(at) && at >= 0 && at < 2e4, country = (c) => Number.isInteger(c) && c >= 0 && c < 400;
   }
 });
 
