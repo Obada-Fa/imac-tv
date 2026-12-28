@@ -19944,7 +19944,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
       let WORMS_KEYS = ["left", "right", "up", "down", "fire", "jump", "backflip"];
       socket.on("worms_input", ({ roomCode, action }) => {
         let room = rooms.get(roomCode);
-        !room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || !action || !(action.kind === "key" && WORMS_KEYS.includes(action.key) && typeof action.down == "boolean" || action.kind === "weapon" && typeof action.id == "string" && action.id.length < 20 || action.kind === "fuse" && Number.isInteger(action.value) && action.value >= 1 && action.value <= 5 || action.kind === "ready" || action.kind === "lobby" && ["theme", "worms", "time", "cpus"].includes(action.what) && (action.dir === 1 || action.dir === -1)) || io2.to(room.hostSocketId).emit("player_worms_input", { playerId: socket.data.playerId, action });
+        !room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || !action || !(action.kind === "key" && WORMS_KEYS.includes(action.key) && typeof action.down == "boolean" || action.kind === "weapon" && typeof action.id == "string" && action.id.length < 20 || action.kind === "fuse" && Number.isInteger(action.value) && action.value >= 1 && action.value <= 5 || action.kind === "ready" || action.kind === "lobby" && ["theme", "length", "worms", "time", "cpus"].includes(action.what) && (action.dir === 1 || action.dir === -1)) || io2.to(room.hostSocketId).emit("player_worms_input", { playerId: socket.data.playerId, action });
       });
       let pings = new Bucket(20, 12), swipes = new Bucket(12, 14), actions = new Bucket(12, 12), trust = new PhoneTrust();
       socket.on("rhythm_ping", (_, ack) => {
