@@ -17,6 +17,7 @@ import path from 'node:path';
 import os from 'node:os';
 import YouTubeCastReceiver, { Player, PLAYER_STATUSES, RESET_PLAYER_ON_DISCONNECT_POLICIES } from 'yt-cast-receiver';
 import { lanInterfaces, lanAddresses, patchSsdp, heardList, setOnHeard } from './lan.mjs';
+import { loungeFetch, ScreenStore, screenTooOld } from './lounge.mjs';
 
 const DATA = process.env.IMACTV_DATA_DIR || path.join(os.homedir(), '.local/share/imactv');
 const SOCK = process.env.IMACTV_MUSIC_SOCK || path.join(DATA, 'music-mpv.sock');
@@ -416,11 +417,24 @@ async function main() {
   });
   setInterval(() => writeJson(NET_FILE, net_()), 30000).unref();
   log('advertising on', ifaces.length ? ifaces.join(', ') : 'every interface (no physical one found)');
+  const store = new ScreenStore(new FileStore(STORE_FILE));
+  let up = false, renewing = false;
+  const renew = () => {                            // the TV starts us again a few seconds later, with a new screen ID
+    if (renewing) return;
+    renewing = true;
+    setTimeout(() => process.exit(0), 5000);       // however long the goodbye takes
+    shutdown();
+  };
+  globalThis.fetch = loungeFetch(globalThis.fetch, async (id) => {
+    log('YouTube no longer accepts this screen ID; the next start gets a new one');
+    await store.forget(id);
+    if (up) renew();
+  });
   const receiver = new YouTubeCastReceiver(player, {
     device: { name: NAME, screenName: NAME, brand: 'Nexus', model: 'Nexus TV' },
     dial: { port: PORT, ...(ifaces.length ? { bindToInterfaces: ifaces } : {}) },
     app: { resetPlayerOnDisconnectPolicy: RESET_PLAYER_ON_DISCONNECT_POLICIES.ALL_EXPLICITLY_DISCONNECTED },
-    dataStore: new FileStore(STORE_FILE),
+    dataStore: store,
     logLevel: process.env.IMACTV_MUSIC_LOG || 'warn',
   });
   receiver.on('senderConnect', (s) => log('phone connected:', s?.device?.name || s?.name || 'sender'));
@@ -436,6 +450,12 @@ async function main() {
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
   await receiver.start();
+  up = true;
+  setInterval(() => {                              // a TV that is never switched off: renew while nothing is cast
+    if (!screenTooOld() || STATUS_NAMES[player.status]) return;
+    log('renewing the screen ID');
+    renew();
+  }, 3600000).unref();
   serveControl(player, CTL, { pairCode: pairCodes(receiver), net: net_ });
   writeJson(NOW_FILE, { status: 'Stopped', updated: Date.now() / 1000 });
   log(`Nexus TV music receiver on port ${PORT}`);

@@ -532,6 +532,15 @@ class Discoverable(unittest.TestCase):
                              text=True, timeout=60)
         self.assertIn("ALL LAN CHECKS PASSED", out.stdout, out.stdout + out.stderr)
 
+    def test_screen_id_secret_in_node(self):
+        import subprocess
+        node = music_cast.node_bin()
+        if not node:
+            self.skipTest("Node 20.10+ needed")
+        out = subprocess.run([node, str(music_cast.APP_DIR / "dev/test_lounge.mjs")], capture_output=True,
+                             text=True, timeout=60)
+        self.assertIn("ALL LOUNGE CHECKS PASSED", out.stdout, out.stdout + out.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

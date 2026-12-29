@@ -765,7 +765,7 @@ class SettingsScreen(Screen):
         def done(res, raw):
             code = (res or {}).get('pair_code') or {}
             if code.get('code'):
-                show("YouTube TV code  %s\n%s. The link stays after the code changes." % (code['code'], how))
+                show("YouTube TV code  %s\n%s. Link it again after about a week." % (code['code'], how))
             elif code.get('error'):
                 show("YouTube TV code  ·  YouTube didn't give one: %s" % code['error'])
             elif tries < 8:                              # YouTube's first code, or a receiver still starting
