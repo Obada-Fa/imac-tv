@@ -19224,13 +19224,13 @@ var median, LIMITS, PhoneTrust, Bucket, init_trust = __esm({
 // src/lib/dots/server.js
 function cleanDotsInput(action) {
   if (!action || typeof action != "object") return null;
-  let { kind, at, to, army, share, what, dir } = action;
-  return kind === "ready" ? { kind } : kind === "pick" && place(at) ? { kind, at } : kind === "go" && country(to) && Number.isInteger(army) && army >= -1 && army < 1e9 && Number.isFinite(share) ? { kind, to, army, share: Math.max(0.1, Math.min(1, share)) } : kind === "build" && BUILDINGS.includes(what) ? { kind, what } : kind === "place" && place(at) ? { kind, at } : kind === "train" && UNITS.includes(what) ? { kind, what } : kind === "lobby" && (what === "cpus" || what === "length") && (dir === 1 || dir === -1) ? { kind, what, dir } : null;
+  let { kind, a, m, what, dir } = action;
+  return kind === "ready" || kind === "guard" || kind === "send" ? { kind } : kind === "move" && angle(a) && Number.isFinite(m) ? { kind, a, m: Math.max(0, Math.min(1, m)) } : kind === "lobby" && (what === "cpus" || what === "length") && (dir === 1 || dir === -1) ? { kind, what, dir } : null;
 }
-var BUILDINGS, UNITS, place, country, init_server = __esm({
+var angle, init_server = __esm({
   "src/lib/dots/server.js"() {
     "use strict";
-    BUILDINGS = ["hq", "works", "barracks", "tower", "factory"], UNITS = ["soldier", "tank"], place = (at) => Number.isInteger(at) && at >= 0 && at < 2e4, country = (c) => Number.isInteger(c) && c >= 0 && c < 400;
+    angle = (a) => a === null || typeof a == "number" && Math.abs(a) <= 7;
   }
 });
 
@@ -19238,12 +19238,12 @@ var BUILDINGS, UNITS, place, country, init_server = __esm({
 function cleanGhostInput(action) {
   if (!action || typeof action != "object") return null;
   let { kind, a, m, on, what, dir } = action;
-  return PRESSES.includes(kind) ? { kind } : kind === "move" && angle(a) && Number.isFinite(m) ? { kind, a, m: Math.max(0, Math.min(1, m)) } : kind === "aim" && angle(a) && typeof on == "boolean" ? { kind, on, a } : kind === "lobby" && (what === "cpus" || what === "length") && (dir === 1 || dir === -1) ? { kind, what, dir } : null;
+  return PRESSES.includes(kind) ? { kind } : kind === "move" && angle2(a) && Number.isFinite(m) ? { kind, a, m: Math.max(0, Math.min(1, m)) } : kind === "aim" && angle2(a) && typeof on == "boolean" ? { kind, on, a } : kind === "lobby" && (what === "cpus" || what === "length") && (dir === 1 || dir === -1) ? { kind, what, dir } : null;
 }
-var angle, PRESSES, init_server2 = __esm({
+var angle2, PRESSES, init_server2 = __esm({
   "src/lib/ghost/server.js"() {
     "use strict";
-    angle = (a) => a === null || typeof a == "number" && Math.abs(a) <= 7, PRESSES = ["grab", "slip", "spirit", "ready"];
+    angle2 = (a) => a === null || typeof a == "number" && Math.abs(a) <= 7, PRESSES = ["grab", "slip", "spirit", "ready"];
   }
 });
 
@@ -19502,8 +19502,8 @@ var RED, BETS, staked, Roulette, init_engine = __esm({
       // ─── Places and what each screen sees ──────────────────────────────────────
       /** Best first; equal totals share a place. @param {Seat[]} seats */
       ranked(seats) {
-        let sorted = [...seats].sort((a, b) => this.total(b) - this.total(a)), place2 = 1;
-        return sorted.map((seat, i) => (i && this.total(seat) !== this.total(sorted[i - 1]) && (place2 = i + 1), { seat, place: place2 }));
+        let sorted = [...seats].sort((a, b) => this.total(b) - this.total(a)), place = 1;
+        return sorted.map((seat, i) => (i && this.total(seat) !== this.total(sorted[i - 1]) && (place = i + 1), { seat, place }));
       }
       /** Those whose places count: at the end, whoever had chips on the table at least once. */
       standings() {
@@ -20256,12 +20256,12 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
       }), socket.on("remote_give", ({ roomCode, playerId }) => {
         let room = rooms.get(roomCode);
         !controls(room, socket) || typeof playerId != "string" || !room.seats.get(playerId)?.socketId || (room.leadId = playerId, broadcast(room));
-      }), socket.on("steer", ({ roomCode, angle: angle2 }) => {
-        if (angle2 !== null && (typeof angle2 != "number" || !Number.isFinite(angle2)) || !roomCode) return;
+      }), socket.on("steer", ({ roomCode, angle: angle3 }) => {
+        if (angle3 !== null && (typeof angle3 != "number" || !Number.isFinite(angle3)) || !roomCode) return;
         let room = rooms.get(roomCode);
         !room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || io2.to(room.hostSocketId).emit("player_steer", {
           playerId: socket.data.playerId,
-          angle: angle2
+          angle: angle3
         });
       }), socket.on("boost_start", ({ roomCode }) => {
         if (!roomCode) return;
