@@ -19734,7 +19734,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
       console.log(`[+] Socket connected: ${socket.id}`), socket.use(([event, payload], next) => {
         if (event !== "game_ended" && (!payload || typeof payload != "object")) return;
         let room = rooms.get(socket.data.roomCode);
-        (room?.session.paused || room?.session.rules) && ["steer", "boost_start", "boost_end", "pong_move", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event) || next();
+        (room?.session.paused || room?.session.rules) && ["steer", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event) || next();
       }), socket.on("host_create_room", ({ roomCode, hostKey, reclaim, interrupted }) => {
         if (typeof roomCode != "string" || !/^\d{4}$/.test(roomCode) || socket.data.roomCode) return;
         let held = rooms.get(roomCode);
@@ -19896,6 +19896,9 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
           playerId: socket.data.playerId,
           direction
         });
+      }), socket.on("pong_look", ({ roomCode }) => {
+        let room = rooms.get(roomCode);
+        !controls(room, socket) || room.currentGame?.gameName !== "PongArena" || io2.to(room.hostSocketId).emit("player_pong_look", {});
       }), socket.on("respawn_request", ({ roomCode }) => {
         if (!roomCode) return;
         let room = rooms.get(roomCode);
