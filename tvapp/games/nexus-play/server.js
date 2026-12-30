@@ -19303,7 +19303,7 @@ var ROULETTE_NAME, TIMES, RULES_OF_PLAY, TOKEN_RULES, init_constants = __esm({
       /** Guards: bets a player can have on the table, and players one game remembers. */
       maxBets: 100,
       maxPlayers: 32,
-      /** Most tokens somebody can bring to the table in a Token Night. */
+      /** Most tokens somebody can have at the table in a Token Night. */
       maxChips: 5e4
     }, TOKEN_RULES = { ...RULES_OF_PLAY, loan: 0, autoBet: 0, lastSpin: { ...RULES_OF_PLAY.lastSpin, on: !1 } };
   }
@@ -19377,7 +19377,7 @@ var BETS, staked, Roulette, init_engine = __esm({
     Roulette = class {
       /**
        * @param {{ id: string, players: Person[], now: number, random: (n: number) => number, times?: typeof TIMES, rules?: typeof RULES_OF_PLAY, brought?: Map<string, number> | null }} options
-       * `brought`: a Token Night; what each player brings to the table, by id. Whoever isn't in it watches.
+       * `brought`: a Token Night; what each player has, by id. Whoever comes later sits down with `bring`.
        * `random(n)` gives a whole number from 0 to n-1, each as likely.
        */
       constructor({ id, players, now: now3, random, times: times2 = TIMES, brought = null, rules = brought ? TOKEN_RULES : RULES_OF_PLAY }) {
@@ -19436,18 +19436,29 @@ var BETS, staked, Roulette, init_engine = __esm({
         for (let s of this.seats.values()) !s.playing && !s.gone && this.seat(s);
         for (let s of this.seats.values()) s.playing && (s.fromStart = !0, this.ready(s));
       }
-      /** With tokens: who still has any, of those who are in the room. Everybody else watches. */
+      /** With tokens: who still has any, of those who are in the room. */
       holders() {
         return [...this.seats.values()].filter((s) => s.playing && !s.gone && this.total(s) > 0);
       }
       /** A newcomer starts level with the last of those who are in the room. @param {Seat} seat */
       seat(seat) {
         if (this.brought) {
-          seat.chips = this.round === 1 ? this.brought.get(seat.id) ?? 0 : 0, seat.playing = seat.chips > 0;
+          let own = this.brought.get(seat.id);
+          if (own === void 0) return;
+          this.brought.delete(seat.id), seat.chips = own, seat.playing = !0;
           return;
         }
         let last = [...this.seats.values()].filter((s) => s !== seat && s.playing && !s.gone).sort((a, b) => this.total(a) - this.total(b))[0];
         seat.chips = last ? last.chips + this.onTable(last) : this.rules.startChips, seat.loan = last ? last.loan : 0, seat.playing = !0;
+      }
+      /**
+       * Tokens: somebody who came later sits down, at once while the bets are open and else in the next round. Returns whether they are new.
+       * `from`: the seat they left and come back to under another number, with the bets that still lie there.
+       * @param {string} id @param {number} chips @param {string} from @param {number} now
+       */
+      bring(id, chips, from, now3) {
+        let s = this.seats.get(id), old = this.seats.get(from);
+        return !this.brought || this.phase === "finished" || !s || s.gone || s.playing || this.brought.has(id) ? !1 : (old?.gone && old.playing ? (this.seats.delete(from), this.seats.set(id, Object.assign(old, { id, name: s.name, color: s.color, here: s.here, gone: !1 }))) : (this.brought.set(id, chips), this.phase === "bets" && (this.seat(s), this.ready(s))), this.hurry(now3), !0);
       }
       /** The loan and the least to bet, as a player enters a betting phase. @param {Seat} s */
       ready(s) {
@@ -19696,6 +19707,9 @@ function wireRoulette(io3, socket, rooms2) {
     if (!room?.roulette || roomCode !== socket.data.roomCode || !syncs.take(now())) return;
     let { game } = room.roulette, at = now();
     isHost(room) ? socket.emit("roulette_state", game.tvState(at)) : room.players.has(socket.data.playerId) && socket.emit("roulette_state", game.phoneState(socket.data.playerId, at));
+  }), socket.on("roulette_seat", ({ gameId, playerId, chips, from }) => {
+    let room = mine();
+    !isHost(room) || room.roulette?.game.id !== gameId || !room.players.has(playerId) || !Number.isInteger(chips) || chips < 0 || chips > RULES_OF_PLAY.maxChips || room.roulette.game.bring(playerId, chips, typeof from == "string" ? from : "", now()) && push(io3, room);
   }), socket.on("roulette_scored", ({ gameId }) => {
     let room = mine();
     !isHost(room) || room.roulette?.game.id !== gameId || (room.roulette.game.scored(), push(io3, room));
@@ -19955,7 +19969,6 @@ function cleanNight(p, known) {
       place: whole(one.place, 0, 40) ? one.place : 0,
       may: one.may.filter(known).slice(0, 8),
       bet: isBet(one.bet, known) ? { on: one.bet.on, own: one.bet.own, done: one.bet.done } : null,
-      buy: isBuy(one.buy) ? { chips: one.buy.chips, done: one.buy.done } : null,
       change: c && typeof c == "object" && whole(c.earned, -RICH) && whole(c.place, 0, 8) ? {
         earned: c.earned,
         place: c.place,
@@ -19967,9 +19980,9 @@ function cleanNight(p, known) {
   return { mode: p.mode, phase: p.phase, round: p.round, game: p.game.slice(0, 20), msLeft: p.msLeft, pays: p.pays, people: people2 };
 }
 function phoneNight(night, id, spent = 0) {
-  if (!night) return { mode: null, phase: "", round: 0, game: "", msLeft: 0, pays: 2, balance: 0, place: 0, may: [], bet: null, buy: null, change: null };
+  if (!night) return { mode: null, phase: "", round: 0, game: "", msLeft: 0, pays: 2, balance: 0, place: 0, may: [], bet: null, change: null };
   let { people: people2, msLeft, ...shared } = night, mine = people2.find((p) => p.id === id);
-  return { ...shared, msLeft: Math.max(0, Math.round(msLeft - spent)), balance: mine?.balance ?? 0, place: mine?.place ?? 0, may: mine?.may ?? [], bet: mine?.bet ?? null, buy: mine?.buy ?? null, change: mine?.change ?? null };
+  return { ...shared, msLeft: Math.max(0, Math.round(msLeft - spent)), balance: mine?.balance ?? 0, place: mine?.place ?? 0, may: mine?.may ?? [], bet: mine?.bet ?? null, change: mine?.change ?? null };
 }
 function tellNight(io3, room, ids = [...room.players.keys()]) {
   for (let id of ids) io3.to(id).emit("night_state", phoneNight(room.night?.state, id, room.night ? now2() - room.night.at : 0));
@@ -19993,9 +20006,6 @@ function wireNight(io3, socket, rooms2, controls2) {
   socket.on("night_bet", ({ roomCode, round, on, own, done }) => {
     let room = open(roomCode, round, "bets");
     !room || !isBet({ on, own, done }, (id) => room.players.has(id)) || !taps.take(now2()) || io3.to(room.hostSocketId).emit("player_night_bet", { playerId: socket.data.playerId, round, on, own, done });
-  }), socket.on("night_buy", ({ roomCode, round, chips, done }) => {
-    let room = open(roomCode, round, "buyin");
-    !room || !isBuy({ chips, done }) || !taps.take(now2()) || io3.to(room.hostSocketId).emit("player_night_buy", { playerId: socket.data.playerId, round, chips, done });
   }), socket.on("host_night", (payload) => {
     let room = rooms2.get(socket.data.roomCode);
     if (!room || room.hostSocketId !== socket.id) return;
@@ -20003,12 +20013,11 @@ function wireNight(io3, socket, rooms2, controls2) {
     state && (room.night = { state, at: now2() }, tellNight(io3, room));
   });
 }
-var MOST_OWN, RICH, PHASES, OUTCOMES, whole, isBet, isBuy, now2, init_night_server = __esm({
+var MOST_OWN, RICH, PHASES, OUTCOMES, whole, isBet, now2, init_night_server = __esm({
   "src/lib/night-server.js"() {
     "use strict";
     init_trust();
-    init_constants();
-    MOST_OWN = 5, RICH = 99999, PHASES = ["", "choose", "bets", "buyin", "reveal", "over", "payout", "final"], OUTCOMES = ["won", "lost", "back"], whole = (v, lo = 0, hi = RICH) => typeof v == "number" && Number.isInteger(v) && v >= lo && v <= hi, isBet = (b, known) => b && typeof b == "object" && (b.on === null || known(b.on)) && whole(b.own, 0, MOST_OWN) && typeof b.done == "boolean", isBuy = (b) => b && typeof b == "object" && whole(b.chips, 0, RULES_OF_PLAY.maxChips) && typeof b.done == "boolean";
+    MOST_OWN = 5, RICH = 99999, PHASES = ["", "choose", "bets", "reveal", "over", "payout", "final"], OUTCOMES = ["won", "lost", "back"], whole = (v, lo = 0, hi = RICH) => typeof v == "number" && Number.isInteger(v) && v >= lo && v <= hi, isBet = (b, known) => b && typeof b == "object" && (b.on === null || known(b.on)) && whole(b.own, 0, MOST_OWN) && typeof b.done == "boolean";
     now2 = () => performance.now();
   }
 });
