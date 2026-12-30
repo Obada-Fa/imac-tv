@@ -10784,10 +10784,10 @@ var require_socket = __commonJS({
        * Possible reasons: `ping timeout`, `client error`, `parse error`,
        * `transport error`, `server close`, `transport close`
        */
-      onClose(reason, description) {
+      onClose(reason2, description) {
         this.readyState !== "closed" && (this.readyState = "closed", (0, timers_1.clearTimeout)(this.pingIntervalTimer), (0, timers_1.clearTimeout)(this.pingTimeoutTimer), process.nextTick(() => {
           this.writeBuffer = [];
-        }), this.packetsFn = [], this.sentCallbackFn = [], this.clearTransport(), this.emit("close", reason, description));
+        }), this.packetsFn = [], this.sentCallbackFn = [], this.clearTransport(), this.emit("close", reason2, description));
       }
       /**
        * Sends a message packet.
@@ -12560,7 +12560,7 @@ var require_extension = __commonJS({
   "node_modules/ws/lib/extension.js"(exports, module) {
     "use strict";
     var { tokenChars } = require_validation();
-    function push(dest, name, elem) {
+    function push2(dest, name, elem) {
       dest[name] === void 0 ? dest[name] = [elem] : dest[name].push(elem);
     }
     function parse(header) {
@@ -12576,7 +12576,7 @@ var require_extension = __commonJS({
               throw new SyntaxError(`Unexpected character at index ${i}`);
             end === -1 && (end = i);
             let name = header.slice(start, end);
-            code === 44 ? (push(offers, name, params), params = /* @__PURE__ */ Object.create(null)) : extensionName = name, start = end = -1;
+            code === 44 ? (push2(offers, name, params), params = /* @__PURE__ */ Object.create(null)) : extensionName = name, start = end = -1;
           } else
             throw new SyntaxError(`Unexpected character at index ${i}`);
         else if (paramName === void 0)
@@ -12587,7 +12587,7 @@ var require_extension = __commonJS({
           else if (code === 59 || code === 44) {
             if (start === -1)
               throw new SyntaxError(`Unexpected character at index ${i}`);
-            end === -1 && (end = i), push(params, header.slice(start, end), !0), code === 44 && (push(offers, extensionName, params), params = /* @__PURE__ */ Object.create(null), extensionName = void 0), start = end = -1;
+            end === -1 && (end = i), push2(params, header.slice(start, end), !0), code === 44 && (push2(offers, extensionName, params), params = /* @__PURE__ */ Object.create(null), extensionName = void 0), start = end = -1;
           } else if (code === 61 && start !== -1 && end === -1)
             paramName = header.slice(start, i), start = end = -1;
           else
@@ -12616,14 +12616,14 @@ var require_extension = __commonJS({
             throw new SyntaxError(`Unexpected character at index ${i}`);
           end === -1 && (end = i);
           let value = header.slice(start, end);
-          mustUnescape && (value = value.replace(/\\/g, ""), mustUnescape = !1), push(params, paramName, value), code === 44 && (push(offers, extensionName, params), params = /* @__PURE__ */ Object.create(null), extensionName = void 0), paramName = void 0, start = end = -1;
+          mustUnescape && (value = value.replace(/\\/g, ""), mustUnescape = !1), push2(params, paramName, value), code === 44 && (push2(offers, extensionName, params), params = /* @__PURE__ */ Object.create(null), extensionName = void 0), paramName = void 0, start = end = -1;
         } else
           throw new SyntaxError(`Unexpected character at index ${i}`);
       if (start === -1 || inQuotes || code === 32 || code === 9)
         throw new SyntaxError("Unexpected end of input");
       end === -1 && (end = i);
       let token = header.slice(start, end);
-      return extensionName === void 0 ? push(offers, token, params) : (paramName === void 0 ? push(params, token, !0) : mustUnescape ? push(params, paramName, token.replace(/\\/g, "")) : push(params, paramName, token), push(offers, extensionName, params)), offers;
+      return extensionName === void 0 ? push2(offers, token, params) : (paramName === void 0 ? push2(params, token, !0) : mustUnescape ? push2(params, paramName, token.replace(/\\/g, "")) : push2(params, paramName, token), push2(offers, extensionName, params)), offers;
     }
     function format(extensions) {
       return Object.keys(extensions).map((extension) => {
@@ -13169,9 +13169,9 @@ var require_websocket2 = __commonJS({
         process.nextTick(cb, err);
       }
     }
-    function receiverOnConclude(code, reason) {
+    function receiverOnConclude(code, reason2) {
       let websocket = this[kWebSocket];
-      websocket._closeFrameReceived = !0, websocket._closeMessage = reason, websocket._closeCode = code, websocket._socket[kWebSocket] !== void 0 && (websocket._socket.removeListener("data", socketOnData), process.nextTick(resume, websocket._socket), code === 1005 ? websocket.close() : websocket.close(code, reason));
+      websocket._closeFrameReceived = !0, websocket._closeMessage = reason2, websocket._closeCode = code, websocket._socket[kWebSocket] !== void 0 && (websocket._socket.removeListener("data", socketOnData), process.nextTick(resume, websocket._socket), code === 1005 ? websocket.close() : websocket.close(code, reason2));
     }
     function receiverOnDrain() {
       let websocket = this[kWebSocket];
@@ -15764,10 +15764,10 @@ var require_client = __commonJS({
        * @param description
        * @private
        */
-      onclose(reason, description) {
-        debug("client close with reason %s", reason), this.destroy();
+      onclose(reason2, description) {
+        debug("client close with reason %s", reason2), this.destroy();
         for (let socket of this.sockets.values())
-          socket._onclose(reason, description);
+          socket._onclose(reason2, description);
         this.sockets.clear(), this.decoder.destroy();
       }
       /**
@@ -16625,15 +16625,15 @@ var require_socket2 = __commonJS({
        *
        * @private
        */
-      _onclose(reason, description) {
+      _onclose(reason2, description) {
         if (!this.connected)
           return this;
-        debug("closing socket - reason %s", reason), this.emitReserved("disconnecting", reason, description), this.server._opts.connectionStateRecovery && RECOVERABLE_DISCONNECT_REASONS.has(reason) && (debug("connection state recovery is enabled for sid %s", this.id), this.adapter.persistSession({
+        debug("closing socket - reason %s", reason2), this.emitReserved("disconnecting", reason2, description), this.server._opts.connectionStateRecovery && RECOVERABLE_DISCONNECT_REASONS.has(reason2) && (debug("connection state recovery is enabled for sid %s", this.id), this.adapter.persistSession({
           sid: this.id,
           pid: this.pid,
           rooms: [...this.rooms],
           data: this.data
-        })), this._cleanup(), this.client._remove(this), this.connected = !1, this.emitReserved("disconnect", reason, description);
+        })), this._cleanup(), this.client._remove(this), this.connected = !1, this.emitReserved("disconnect", reason2, description);
       }
       /**
        * Makes the socket leave all the rooms it was part of and prevents it from joining any other room
@@ -17500,8 +17500,8 @@ var require_yeast = __commonJS({
       return decoded;
     }
     function yeast() {
-      let now = encode(+/* @__PURE__ */ new Date());
-      return now !== prev ? (seed = 0, prev = now) : now + "." + encode(seed++);
+      let now2 = encode(+/* @__PURE__ */ new Date());
+      return now2 !== prev ? (seed = 0, prev = now2) : now2 + "." + encode(seed++);
     }
     for (; i < length; i++)
       map[alphabet[i]] = i;
@@ -18170,9 +18170,9 @@ var require_cluster_adapter = __commonJS({
           heartbeatInterval: 5e3,
           heartbeatTimeout: 1e4
         }, opts), this.cleanupTimer = setInterval(() => {
-          let now = Date.now();
+          let now2 = Date.now();
           this.nodesMap.forEach((lastSeen, uid) => {
-            now - lastSeen > this._opts.heartbeatTimeout && (debug("[%s] node %s seems down", this.uid, uid), this.removeNode(uid));
+            now2 - lastSeen > this._opts.heartbeatTimeout && (debug("[%s] node %s seems down", this.uid, uid), this.removeNode(uid));
           });
         }, 1e3);
       }
@@ -19214,8 +19214,8 @@ var median, LIMITS, PhoneTrust, Bucket, init_trust = __esm({
         this.burst = burst, this.rate = perSecond / 1e3, this.left = burst, this.at = 0;
       }
       /** @param {number} now */
-      take(now) {
-        return this.left = Math.min(this.burst, this.left + Math.max(0, now - this.at) * this.rate), this.at = now, this.left < 1 ? !1 : (this.left--, !0);
+      take(now2) {
+        return this.left = Math.min(this.burst, this.left + Math.max(0, now2 - this.at) * this.rate), this.at = now2, this.left < 1 ? !1 : (this.left--, !0);
       }
     };
   }
@@ -19277,6 +19277,389 @@ var TOWER_NAME, towerPort, isTicket, init_server3 = __esm({
   }
 });
 
+// src/lib/roulette/constants.js
+var ROULETTE_NAME, TIMES, RULES_OF_PLAY, init_constants = __esm({
+  "src/lib/roulette/constants.js"() {
+    "use strict";
+    ROULETTE_NAME = "SpinRoyale", TIMES = { bets: 25e3, done: 3e3, closed: 2e3, spin: 9e3, result: 5e3 }, RULES_OF_PLAY = {
+      rounds: 8,
+      startChips: 100,
+      /** Lent by the house to whoever has no chips when a round starts; taken off at the end. */
+      loan: 50,
+      /** Put on Red for somebody who is there and bet nothing. */
+      autoBet: 5,
+      /** The chips to pick on the phone; "all" is the fourth. */
+      chipSizes: [5, 10, 25],
+      /** What comes back in total for each chip, on a normal and on a golden winning number. */
+      pays: { even: 2, dozen: 3, number: 36 },
+      goldPays: { even: 3, dozen: 4, number: 72 },
+      /** Golden pockets: in these rounds `pockets` numbers turn gold. */
+      golden: { on: !0, rounds: [3, 6], pockets: 3 },
+      /** Last spin: in this round everybody bets at least this share of their chips (rounded up). */
+      lastSpin: { on: !0, round: 8, share: 0.5 },
+      /** How many of the last winning numbers are shown. */
+      history: 5,
+      /** Guards: bets a player can have on the table, and players one game remembers. */
+      maxBets: 100,
+      maxPlayers: 32
+    };
+  }
+});
+
+// src/lib/roulette/engine.js
+function wins(bet, number) {
+  return bet === "red" ? RED.has(number) ? "even" : null : bet === "black" ? number > 0 && !RED.has(number) ? "even" : null : bet === "low" ? number >= 1 && number <= 18 ? "even" : null : bet === "high" ? number >= 19 ? "even" : null : bet.startsWith("dozen") ? number > 0 && Math.ceil(number / 12) === Number(bet.slice(5)) ? "dozen" : null : bet === `n${number}` ? "number" : null;
+}
+function payout({ bet, amount }, number, gold, rules = RULES_OF_PLAY) {
+  let kind = wins(bet, number);
+  return kind ? amount * (gold.includes(number) ? rules.goldPays : rules.pays)[kind] : 0;
+}
+function summed(bets) {
+  let out = /* @__PURE__ */ new Map();
+  for (let { bet, amount } of bets) out.set(bet, (out.get(bet) ?? 0) + amount);
+  return [...out].map(([bet, amount]) => ({ bet, amount }));
+}
+var RED, BETS, staked, Roulette, init_engine = __esm({
+  "src/lib/roulette/engine.js"() {
+    "use strict";
+    init_constants();
+    RED = /* @__PURE__ */ new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]), BETS = /* @__PURE__ */ new Set(
+      /** @type {BetId[]} */
+      [
+        "red",
+        "black",
+        "low",
+        "high",
+        "dozen1",
+        "dozen2",
+        "dozen3",
+        ...Array.from({ length: 37 }, (_, n) => `n${n}`)
+      ]
+    );
+    staked = (s) => s.bets.reduce((sum, b) => sum + b.amount, 0);
+    Roulette = class {
+      /**
+       * @param {{ id: string, players: Person[], now: number, random: (n: number) => number, times?: typeof TIMES, rules?: typeof RULES_OF_PLAY }} options
+       * `random(n)` gives a whole number from 0 to n-1, each as likely.
+       */
+      constructor({ id, players, now: now2, random, times: times2 = TIMES, rules = RULES_OF_PLAY }) {
+        this.id = id, this.random = random, this.times = times2, this.rules = rules, this.seats = /* @__PURE__ */ new Map(), this.phase = "bets", this.paused = null, this.round = 0, this.number = null, this.gold = [], this.history = [], this.reported = !1, this.end = 0, this.length = 0, this.doneEnd = null, this.setPlayers(players, now2), this.startRound(now2);
+      }
+      // ─── Money ─────────────────────────────────────────────────────────────────
+      /** What of the bets still counts: once paid they only show what the round was. @param {Seat} s */
+      onTable(s) {
+        return this.phase === "result" || this.phase === "finished" ? 0 : staked(s);
+      }
+      /** What a player really has: chips in hand and unpaid on the table, less what the house lent. @param {Seat} s */
+      total(s) {
+        return s.chips + this.onTable(s) - s.loan;
+      }
+      // ─── Time ──────────────────────────────────────────────────────────────────
+      get deadline() {
+        return this.doneEnd === null ? this.end : Math.min(this.end, this.doneEnd);
+      }
+      /** When the next step is due, or null while nothing moves by itself. */
+      nextAt() {
+        return this.paused || this.phase === "finished" ? null : this.deadline;
+      }
+      /** @param {number} now */
+      msLeft(now2) {
+        return this.phase === "finished" ? 0 : Math.max(0, Math.round(this.paused ? this.deadline : this.deadline - now2));
+      }
+      /** @param {Paused} reason @param {number} now */
+      setPaused(reason2, now2) {
+        if (!!reason2 != !!this.paused) {
+          let shift = reason2 ? -now2 : now2;
+          this.end += shift, this.doneEnd !== null && (this.doneEnd += shift);
+        }
+        this.paused = reason2;
+      }
+      /** Goes on to the next phase when its time is up. Returns whether it did. @param {number} now */
+      tick(now2) {
+        return this.paused || this.phase === "finished" || now2 < this.deadline ? !1 : (this.phase === "bets" ? this.close(now2) : this.phase === "closed" ? this.enter("spin", now2) : this.phase === "spin" ? this.settle(now2) : this.round < this.rules.rounds ? this.startRound(now2) : (this.phase = "finished", this.doneEnd = null), !0);
+      }
+      /** @param {"bets" | "closed" | "spin" | "result"} phase @param {number} now */
+      enter(phase, now2) {
+        this.phase = phase, this.length = this.times[phase], this.end = now2 + this.length, this.doneEnd = null;
+      }
+      // ─── Rounds ────────────────────────────────────────────────────────────────
+      chaos() {
+        let { golden, lastSpin } = this.rules;
+        return lastSpin.on && this.round === lastSpin.round ? "lastspin" : golden.on && golden.rounds.includes(this.round) ? "golden" : null;
+      }
+      /** @param {number} now */
+      startRound(now2) {
+        if (this.round++, this.number = null, this.gold = [], this.chaos() === "golden") for (; this.gold.length < this.rules.golden.pockets; ) {
+          let n = this.random(37);
+          this.gold.includes(n) || this.gold.push(n);
+        }
+        this.enter("bets", now2);
+        for (let s of this.seats.values()) Object.assign(s, { fromStart: !1, bets: [], done: !1, auto: 0, won: 0, mustStake: 0, taps: /* @__PURE__ */ new Set() });
+        for (let s of this.seats.values()) !s.playing && !s.gone && this.seat(s);
+        for (let s of this.seats.values()) s.playing && (s.fromStart = !0, this.ready(s));
+      }
+      /** A newcomer starts level with the last of those who are in the room. @param {Seat} seat */
+      seat(seat) {
+        let last = [...this.seats.values()].filter((s) => s !== seat && s.playing && !s.gone).sort((a, b) => this.total(a) - this.total(b))[0];
+        seat.chips = last ? last.chips + this.onTable(last) : this.rules.startChips, seat.loan = last ? last.loan : 0, seat.playing = !0;
+      }
+      /** The loan and the least to bet, as a player enters a betting phase. @param {Seat} s */
+      ready(s) {
+        s.gone || (s.chips + this.onTable(s) === 0 && (s.chips += this.rules.loan, s.loan += this.rules.loan), s.mustStake = this.chaos() === "lastspin" ? Math.ceil((s.chips + this.onTable(s)) * this.rules.lastSpin.share) : 0);
+      }
+      /** No more bets. Only now is the number drawn. @param {number} now */
+      close(now2) {
+        for (let s of this.seats.values())
+          if (!(!s.playing || !s.here || s.gone) && s.fromStart) {
+            let want = s.mustStake || (s.bets.length ? 0 : this.rules.autoBet), amount = Math.min(s.chips, want - staked(s));
+            amount > 0 && (s.chips -= amount, s.bets.push({ bet: "red", amount }), s.auto = amount);
+          }
+        this.number = this.random(37), this.enter("closed", now2);
+      }
+      /** The ball lies still: pay. @param {number} now */
+      settle(now2) {
+        let number = (
+          /** @type {number} */
+          this.number
+        );
+        for (let s of this.seats.values()) {
+          if (!s.bets.length) continue;
+          s.won = s.bets.reduce((sum, b) => sum + payout(b, number, this.gold, this.rules), 0), s.chips += s.won, s.played = !0;
+          let own = s.auto ? s.bets.slice(0, -1) : s.bets;
+          own.length && (s.last = own.map((b) => ({ ...b })));
+        }
+        this.history = [number, ...this.history].slice(0, this.rules.history), this.enter("result", now2);
+      }
+      // ─── Players ───────────────────────────────────────────────────────────────
+      /** Everybody in the room right now; `here` is false while a phone is away. Whoever is missing has left: their bets still count. @param {Person[]} people @param {number} now */
+      setPlayers(people2, now2) {
+        for (let s of this.seats.values()) people2.some((p) => p.id === s.id) || (s.gone = !0, s.here = !1);
+        for (let { id, name, color, here } of people2) {
+          let known = this.seats.get(id);
+          if (known) {
+            let returned = known.gone;
+            Object.assign(known, { name, color, here, gone: !1 }), returned && this.phase === "bets" && (known.playing || this.seat(known), this.ready(known));
+            continue;
+          }
+          if (this.phase === "finished") continue;
+          if (this.seats.size >= this.rules.maxPlayers) {
+            let spare = [...this.seats.values()].find((s2) => s2.gone && !s2.bets.length);
+            if (!spare) continue;
+            this.seats.delete(spare.id);
+          }
+          let s = { id, name, color, here, gone: !1, playing: !1, fromStart: !1, played: !1, chips: 0, loan: 0, bets: [], last: [], done: !1, auto: 0, won: 0, mustStake: 0, taps: /* @__PURE__ */ new Set() };
+          this.seats.set(id, s), this.round && this.phase === "bets" && (this.seat(s), this.ready(s));
+        }
+        this.hurry(now2);
+      }
+      /** Everybody who can bet pressed Done: a few seconds are left. Somebody changing their mind gives the time back. @param {number} now */
+      hurry(now2) {
+        if (this.phase !== "bets") return;
+        let there = [...this.seats.values()].filter((s) => s.playing && s.here && !s.gone);
+        !there.length || !there.every((s) => s.done) ? this.doneEnd = null : this.doneEnd ??= (this.paused ? 0 : now2) + this.times.done;
+      }
+      // ─── What a phone may ask for; each returns why not, or null ───────────────
+      /** @param {string} id @param {number} round @param {number} now @returns {Seat | Refusal} */
+      may(id, round, now2) {
+        this.tick(now2);
+        let s = this.seats.get(id);
+        return !s || s.gone ? "player" : round !== this.round ? "round" : this.phase !== "bets" || !s.playing ? "phase" : this.paused ? "paused" : s;
+      }
+      /** @param {string} id @param {{ round: number, bet: unknown, amount: unknown, tap: unknown }} ask @param {number} now @returns {Refusal | null} */
+      bet(id, { round, bet, amount, tap }, now2) {
+        let s = this.may(id, round, now2);
+        return typeof s == "string" ? s : typeof bet != "string" || !BETS.has(
+          /** @type {BetId} */
+          bet
+        ) ? "bet" : typeof amount != "number" || !Number.isSafeInteger(amount) || amount < 1 ? "amount" : typeof tap != "number" || !Number.isSafeInteger(tap) ? "bad" : s.taps.has(tap) ? "duplicate" : amount > s.chips ? "chips" : s.bets.length >= this.rules.maxBets ? "limit" : (s.taps.add(tap), s.chips -= amount, s.bets.push({ bet: (
+          /** @type {BetId} */
+          bet
+        ), amount }), s.done = !1, this.hurry(now2), null);
+      }
+      /** Takes the latest bet back. @param {string} id @param {{ round: number, tap: unknown }} ask @param {number} now @returns {Refusal | null} */
+      undo(id, { round, tap }, now2) {
+        let s = this.may(id, round, now2);
+        if (typeof s == "string") return s;
+        if (typeof tap != "number" || !Number.isSafeInteger(tap)) return "bad";
+        if (s.taps.has(tap)) return "duplicate";
+        let back = s.bets.pop();
+        return back ? (s.taps.add(tap), s.chips += back.amount, s.done = !1, this.hurry(now2), null) : "nothing";
+      }
+      /** The bets of the last round this player bet in, all of them or none. @param {string} id @param {{ round: number }} ask @param {number} now @returns {Refusal | null} */
+      again(id, { round }, now2) {
+        let s = this.may(id, round, now2);
+        if (typeof s == "string") return s;
+        if (s.bets.length) return "already";
+        if (!s.last.length) return "nothing";
+        let cost = s.last.reduce((sum, b) => sum + b.amount, 0);
+        return cost > s.chips ? "chips" : (s.chips -= cost, s.bets = s.last.map((b) => ({ ...b })), s.done = !1, this.hurry(now2), null);
+      }
+      /** @param {string} id @param {{ round: number }} ask @param {number} now @returns {Refusal | null} */
+      done(id, { round }, now2) {
+        let s = this.may(id, round, now2);
+        return typeof s == "string" ? s : s.done ? "already" : staked(s) < s.mustStake ? "half" : (s.done = !0, this.hurry(now2), null);
+      }
+      // ─── Places and what each screen sees ──────────────────────────────────────
+      /** Best first; equal totals share a place. @param {Seat[]} seats */
+      ranked(seats) {
+        let sorted = [...seats].sort((a, b) => this.total(b) - this.total(a)), place2 = 1;
+        return sorted.map((seat, i) => (i && this.total(seat) !== this.total(sorted[i - 1]) && (place2 = i + 1), { seat, place: place2 }));
+      }
+      /** Those whose places count: at the end, whoever had chips on the table at least once. */
+      standings() {
+        return this.ranked([...this.seats.values()].filter((s) => this.phase === "finished" ? s.played : s.playing));
+      }
+      /** The TV took the places for the score of the evening. */
+      scored() {
+        this.phase === "finished" && (this.reported = !0);
+      }
+      /** @param {number} now */
+      common(now2) {
+        return {
+          gameId: this.id,
+          phase: this.phase,
+          round: this.round,
+          rounds: this.rules.rounds,
+          chaos: (
+            /** @type {import("./types.ts").Chaos} */
+            this.chaos()
+          ),
+          gold: [...this.gold],
+          msLeft: this.msLeft(now2),
+          msTotal: this.phase === "finished" ? 0 : this.length,
+          paused: this.paused,
+          history: [...this.history]
+        };
+      }
+      /** @param {number} now @returns {import("./types.ts").TvState} */
+      tvState(now2) {
+        let list = this.standings(), places = new Map(list.map((r) => [r.seat.id, r.place]));
+        return {
+          ...this.common(now2),
+          role: "tv",
+          number: this.number,
+          players: [...this.seats.values()].map((s) => ({
+            id: s.id,
+            name: s.name,
+            color: s.color,
+            here: s.here,
+            gone: s.gone,
+            playing: s.playing,
+            chips: s.chips,
+            loan: s.loan,
+            total: this.total(s),
+            place: places.get(s.id) ?? null,
+            bets: summed(s.bets),
+            staked: staked(s),
+            done: s.done,
+            auto: s.auto,
+            won: s.won
+          })),
+          final: this.phase !== "finished" ? null : {
+            places: list.map((r) => ({ ids: [r.seat.id], place: r.place })),
+            report: !this.reported && list.length >= 2
+          }
+        };
+      }
+      /** Never the number before the ball lies still. @param {string} id @param {number} now @returns {import("./types.ts").PhoneState} */
+      phoneState(id, now2) {
+        let list = this.standings(), s = this.seats.get(id), shown = this.phase === "result" || this.phase === "finished";
+        return {
+          ...this.common(now2),
+          role: "phone",
+          number: shown ? this.number : null,
+          of: list.length,
+          me: s ? {
+            id: s.id,
+            playing: s.playing,
+            chips: s.chips,
+            loan: s.loan,
+            total: this.total(s),
+            place: list.find((r) => r.seat === s)?.place ?? null,
+            bets: summed(s.bets),
+            staked: staked(s),
+            done: s.done,
+            auto: s.auto,
+            won: s.won,
+            mustStake: s.mustStake,
+            canUndo: s.bets.length > 0,
+            canAgain: !s.bets.length && s.last.length > 0 && s.last.reduce((n, b) => n + b.amount, 0) <= s.chips
+          } : null
+        };
+      }
+    };
+  }
+});
+
+// src/lib/roulette/server.js
+import { randomInt, randomUUID } from "node:crypto";
+function reason(room) {
+  return room.hostSocketId ? room.session.rules ? "rules" : room.session.paused ? "menu" : people(room).some((p) => p.here) ? null : "empty" : "tv";
+}
+function startRoulette(room) {
+  stopRoulette(room);
+  let at = now(), game = new Roulette({ id: randomUUID(), players: people(room), now: at, random: (n) => randomInt(n), times });
+  game.setPaused(reason(room), at), room.roulette = { game, timer: null };
+}
+function stopRoulette(room) {
+  room.roulette && (clearTimeout(room.roulette.timer), room.roulette = null);
+}
+function push(io3, room) {
+  let { game } = room.roulette, at = now();
+  room.hostSocketId && io3.to(room.hostSocketId).emit("roulette_state", game.tvState(at));
+  for (let id of room.players.keys()) io3.to(id).emit("roulette_state", game.phoneState(id, at));
+  clearTimeout(room.roulette.timer);
+  let next = game.nextAt();
+  room.roulette.timer = next === null ? null : setTimeout(() => {
+    game.tick(now()), push(io3, room);
+  }, Math.max(1, Math.ceil(next - at)));
+}
+function syncRoulette(io3, room) {
+  if (!room.roulette) return;
+  let { game } = room.roulette, at = now();
+  game.tick(at), game.setPlayers(people(room), at), game.setPaused(reason(room), at), push(io3, room);
+}
+function wireRoulette(io3, socket, rooms2) {
+  let taps = new Bucket(12, 8), syncs = new Bucket(4, 2), mine = () => rooms2.get(socket.data.roomCode), isHost = (room) => room?.hostSocketId === socket.id;
+  for (
+    let action of
+    /** @type {const} */
+    ["bet", "undo", "again", "done"]
+  ) socket.on(`roulette_${action}`, (ask, ack) => {
+    let answer = (error2) => {
+      typeof ack == "function" && ack(error2 ? { ok: !1, error: error2 } : { ok: !0 });
+    };
+    if (!taps.take(now())) return answer("rate");
+    if (typeof ask.roomCode != "string" || !Number.isInteger(ask.round)) return answer("bad");
+    let room = mine(), id = socket.data.playerId;
+    if (!room || ask.roomCode !== socket.data.roomCode || socket.data.isHost || room.seats.get(id)?.socketId !== socket.id) return answer("player");
+    if (!room.roulette) return answer("game");
+    let { game } = room.roulette, before = game.phase, error = game[action](id, ask, now());
+    answer(error), (!error || game.phase !== before) && push(io3, room);
+  });
+  socket.on("roulette_sync", ({ roomCode }) => {
+    let room = mine();
+    if (!room?.roulette || roomCode !== socket.data.roomCode || !syncs.take(now())) return;
+    let { game } = room.roulette, at = now();
+    isHost(room) ? socket.emit("roulette_state", game.tvState(at)) : room.players.has(socket.data.playerId) && socket.emit("roulette_state", game.phoneState(socket.data.playerId, at));
+  }), socket.on("roulette_scored", ({ gameId }) => {
+    let room = mine();
+    !isHost(room) || room.roulette?.game.id !== gameId || (room.roulette.game.scored(), push(io3, room));
+  });
+}
+var scale, times, now, people, init_server4 = __esm({
+  "src/lib/roulette/server.js"() {
+    "use strict";
+    init_trust();
+    init_constants();
+    init_engine();
+    scale = Number(process.env.ROULETTE_TIME_SCALE), times = scale > 0 && scale < 1 ? (
+      /** @type {typeof TIMES} */
+      Object.fromEntries(Object.entries(TIMES).map(([phase, ms]) => [phase, Math.ceil(ms * scale)]))
+    ) : TIMES, now = () => performance.now(), people = (room) => [...room.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, here: !!room.seats.get(p.id).socketId }));
+  }
+});
+
 // src/lib/songs/relay.js
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream, createWriteStream, mkdirSync, rmSync } from "node:fs";
@@ -19322,9 +19705,9 @@ function createRelay({ name, pagePort, toHost }) {
     }
   };
   function sweep() {
-    let now = Date.now();
+    let now2 = Date.now();
     for (let t of all.values())
-      t.state === "done" ? now > t.until && all.delete(t.id) : now - t.began > LIMITS2.held ? end(t, "slow") : (t.state === "offered" && now - t.began > LIMITS2.ticket || t.state === "sending" && t.room.songOpen && now - t.moved > LIMITS2.stall) && end(t, "lost");
+      t.state === "done" ? now2 > t.until && all.delete(t.id) : now2 - t.began > LIMITS2.held ? end(t, "slow") : (t.state === "offered" && now2 - t.began > LIMITS2.ticket || t.state === "sending" && t.room.songOpen && now2 - t.moved > LIMITS2.stall) && end(t, "lost");
     all.size || (clearInterval(sweeper), sweeper = null);
   }
   function offer(room, player, { name: name2, size, modified }) {
@@ -19333,9 +19716,9 @@ function createRelay({ name, pagePort, toHost }) {
     if (size > LIMITS2.bytes) return { ok: !1, why: "large" };
     if (!room.songOpen) return { ok: !1, why: "playing" };
     if (room.songCount ??= /* @__PURE__ */ new Map(), (room.songCount.get(player.id) ?? 0) >= LIMITS2.perPhone) return { ok: !1, why: "many" };
-    let now = live(), here = now.filter((t2) => t2.room === room);
+    let now2 = live(), here = now2.filter((t2) => t2.room === room);
     if (here.some((t2) => t2.playerId === player.id)) return { ok: !1, why: "crowd" };
-    if (here.length >= LIMITS2.atOnce || now.reduce((n, t2) => n + t2.size, 0) + size > LIMITS2.disk) return { ok: !1, why: "crowd" };
+    if (here.length >= LIMITS2.atOnce || now2.reduce((n, t2) => n + t2.size, 0) + size > LIMITS2.disk) return { ok: !1, why: "crowd" };
     let t = {
       id: secret(),
       ticket: secret(),
@@ -19611,6 +19994,7 @@ function session(room) {
 function broadcast(room) {
   io2.to(room.hostSocketId).emit("session_state", session(room));
   for (let id of room.players.keys()) io2.to(id).emit("session_state", session(room));
+  syncRoulette(io2, room);
 }
 function controls(room, socket) {
   return room?.hostSocketId && (room.hostSocketId === socket.id || socket.data.roomCode && mainRemote(room)?.id === socket.data.playerId);
@@ -19624,7 +20008,7 @@ function holdSeat(roomCode, room, playerId) {
   clearTimeout(seat.timer), seat.timer = room.hostSocketId ? setTimeout(() => removePlayer(roomCode, room, playerId), SEAT_HOLD_MS) : null;
 }
 function closeRoom(roomCode, room, message) {
-  clearTimeout(room.hostTimer), songs.dropRoom(room, "tv"), io2.to(roomCode).emit("room_closed", { message });
+  clearTimeout(room.hostTimer), stopRoulette(room), songs.dropRoom(room, "tv"), io2.to(roomCode).emit("room_closed", { message });
   for (let [id, seat] of room.seats) {
     clearTimeout(seat.timer);
     let playerSocket = io2.sockets.sockets.get(seat.socketId);
@@ -19633,7 +20017,7 @@ function closeRoom(roomCode, room, message) {
   rooms.delete(roomCode);
 }
 function hostGone(roomCode, room) {
-  songs.dropRoom(room, "tv"), room.hostSocketId = null, room.currentGame && (room.session.interrupted = room.currentGame.gameName, room.currentGame = null, room.session.revision++), room.session.paused = !1, room.session.confirm = null, room.session.rules = !1;
+  songs.dropRoom(room, "tv"), room.hostSocketId = null, room.roulette || (room.currentGame && (room.session.interrupted = room.currentGame.gameName, room.currentGame = null, room.session.revision++), room.session.paused = !1, room.session.confirm = null), room.session.rules = !1;
   for (let seat of room.seats.values())
     clearTimeout(seat.timer), seat.timer = null;
   room.hostTimer = setTimeout(() => {
@@ -19671,7 +20055,7 @@ function findSeat(room, playerKey, tabKey) {
   let mine = [...room.seats].filter(([, seat]) => seat.playerKey === playerKey);
   return (mine.find(([, seat]) => isKey(tabKey) && seat.tabKey === tabKey) ?? mine.find(([, seat]) => !seat.socketId))?.[0] ?? null;
 }
-var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS, HOST_HOLD_MS, tagOf, forHost, isKey, init_server4 = __esm({
+var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS, HOST_HOLD_MS, tagOf, forHost, isKey, init_server5 = __esm({
   async "server.js"() {
     "use strict";
     init_wrapper();
@@ -19681,6 +20065,8 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
     init_server2();
     init_game_count();
     init_server3();
+    init_constants();
+    init_server4();
     init_relay();
     PORT = Number(process.env.SOCKET_PORT || 3001), HOST = "0.0.0.0", site = process.env.NEXUS_WWW ? (await Promise.resolve().then(() => (init_site(), site_exports))).openSite(process.env.NEXUS_WWW, onlyRoom) : null, rooms = /* @__PURE__ */ new Map(), PLAYER_COLORS = [
       "#FF5A5F",
@@ -19735,7 +20121,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
         if (event !== "game_ended" && (!payload || typeof payload != "object")) return;
         let room = rooms.get(socket.data.roomCode);
         (room?.session.paused || room?.session.rules) && ["steer", "kart_input", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event) || next();
-      }), socket.on("host_create_room", ({ roomCode, hostKey, reclaim, interrupted }) => {
+      }), wireRoulette(io2, socket, rooms), socket.on("host_create_room", ({ roomCode, hostKey, reclaim, interrupted }) => {
         if (typeof roomCode != "string" || !/^\d{4}$/.test(roomCode) || socket.data.roomCode) return;
         let held = rooms.get(roomCode);
         if (held && isKey(hostKey) && held.hostKey === hostKey && !(reclaim && held.hostSocketId)) {
@@ -19829,7 +20215,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
         !controls(room, socket) || !room.currentGame || (room.session.paused = !0, room.session.confirm = "lobby", broadcast(room));
       }), socket.on("host_gallery", ({ galleryIndex }) => {
         let room = rooms.get(socket.data.roomCode);
-        !room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex >= 11 || (room.session.galleryIndex = galleryIndex, broadcast(room));
+        !room || room.hostSocketId !== socket.id || !Number.isInteger(galleryIndex) || galleryIndex < 0 || galleryIndex >= 12 || (room.session.galleryIndex = galleryIndex, broadcast(room));
       }), socket.on("remote_command", ({ roomCode, action }) => {
         let room = rooms.get(roomCode);
         if (!controls(room, socket) || !room.currentGame) return;
@@ -19921,12 +20307,12 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
         let roomCode = socket.data.roomCode;
         if (!roomCode) return;
         let room = rooms.get(roomCode);
-        !room || room.hostSocketId !== socket.id || (room.currentGame = { gameIndex, gameName }, gameName !== "ArrowJam" && songs.dropRoom(room, "closed"), room.session.interrupted = "", room.session.rules = rules === !0, room.session.paused = !1, room.session.confirm = null, room.session.revision++, broadcast(room), io2.to(roomCode).except(socket.id).emit("game_started", { gameIndex, gameName }));
+        !room || room.hostSocketId !== socket.id || (room.currentGame = { gameIndex, gameName }, gameName !== "ArrowJam" && songs.dropRoom(room, "closed"), room.session.interrupted = "", room.session.rules = rules === !0, room.session.paused = !1, room.session.confirm = null, room.session.revision++, gameName === ROULETTE_NAME ? startRoulette(room) : stopRoulette(room), broadcast(room), io2.to(roomCode).except(socket.id).emit("game_started", { gameIndex, gameName }));
       }), socket.on("game_ended", () => {
         let roomCode = socket.data.roomCode;
         if (!roomCode) return;
         let room = rooms.get(roomCode);
-        !room || room.hostSocketId !== socket.id || (room.currentGame = null, songs.dropRoom(room, "closed"), room.session.rules = !1, room.session.paused = !1, room.session.confirm = null, room.session.revision++, broadcast(room), io2.to(roomCode).emit("game_ended"));
+        !room || room.hostSocketId !== socket.id || (room.currentGame = null, stopRoulette(room), songs.dropRoom(room, "closed"), room.session.rules = !1, room.session.paused = !1, room.session.confirm = null, room.session.revision++, broadcast(room), io2.to(roomCode).emit("game_ended"));
       }), socket.on("slither_status", (payload) => {
         let room = rooms.get(socket.data.roomCode);
         !room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId) || io2.to(payload.playerId).volatile.emit("slither_status", payload);
@@ -19962,8 +20348,8 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
           });
         }, Math.random() * 150));
       }), socket.on("rhythm_swipe", ({ roomCode, dir, t }) => {
-        let now = performance.now(), room = rooms.get(roomCode);
-        !room || !room.hostSocketId || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || room.currentGame?.gameName !== "ArrowJam" || !["left", "down", "up", "right"].includes(dir) || !swipes.take(now) || io2.to(room.hostSocketId).emit("player_rhythm_swipe", { playerId: socket.data.playerId, dir, t: trust.check(t, now) });
+        let now2 = performance.now(), room = rooms.get(roomCode);
+        !room || !room.hostSocketId || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || room.currentGame?.gameName !== "ArrowJam" || !["left", "down", "up", "right"].includes(dir) || !swipes.take(now2) || io2.to(room.hostSocketId).emit("player_rhythm_swipe", { playerId: socket.data.playerId, dir, t: trust.check(t, now2) });
       }), socket.on("rhythm_action", ({ roomCode, action }) => {
         let room = rooms.get(roomCode);
         if (!room || !room.hostSocketId || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || !action || typeof action != "object") return;
@@ -20000,14 +20386,14 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
         if (!room || !room.hostSocketId || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode) return;
         let clean = cleanDotsInput(action);
         clean && io2.to(room.hostSocketId).emit("player_dots_input", { playerId: socket.data.playerId, action: clean });
-      }), socket.on("disconnect", (reason) => {
-        console.log(`[-] Socket disconnected: ${socket.id} (${reason})`);
+      }), socket.on("disconnect", (reason2) => {
+        console.log(`[-] Socket disconnected: ${socket.id} (${reason2})`);
         let roomCode = socket.data.roomCode;
         if (!roomCode) return;
         let room = rooms.get(roomCode);
         if (!room) return;
         if (socket.data.isHost || room.hostSocketId === socket.id) {
-          !room.hostKey || reason === "client namespace disconnect" ? (console.log(`[R] Host left room ${roomCode} \u2014 dissolving room.`), closeRoom(roomCode, room, "The host closed the room.")) : (console.log(`[R] Host of room ${roomCode} dropped; room held.`), hostGone(roomCode, room));
+          !room.hostKey || reason2 === "client namespace disconnect" ? (console.log(`[R] Host left room ${roomCode} \u2014 dissolving room.`), closeRoom(roomCode, room, "The host closed the room.")) : (console.log(`[R] Host of room ${roomCode} dropped; room held.`), hostGone(roomCode, room));
           return;
         }
         let seat = room.seats.get(socket.data.playerId);
@@ -20034,4 +20420,4 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
 import { join as join3 } from "node:path";
 process.env.NEXUS_WWW = join3(import.meta.dirname, "www");
 process.env.SOCKET_PORT = process.env.PORT || "8091";
-await init_server4().then(() => server_exports);
+await init_server5().then(() => server_exports);
