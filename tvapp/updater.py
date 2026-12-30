@@ -11,7 +11,14 @@ import threading
 import time
 
 INTERVAL = 30 * 60
+QUIET = 5 * 60      # this long without anybody using the TV before games install by themselves
+LOOK = 10           # seconds between two looks at whether the TV is in use
+KIT = "tvapp/games/nexus-play/"
+SWITCH = "tvapp/games/auto.json"    # {"on": false} on main stops it on every TV
 BUSY = {"checking", "queued", "updating", "restarting"}
+
+
+GAMES_WAIT = "New games are ready. They install by themselves when nobody is using the TV."
 
 
 class UpdateError(RuntimeError):
@@ -24,6 +31,10 @@ class Updater:
         self.data.mkdir(parents=True, exist_ok=True)
         self.path = self.data / "update.json"
         self.next_check = 0
+        self.games = None       # the version that only brings new games, while it waits for a quiet moment
+        self.tried = None       # one try by itself for each version
+        self.quiet_since = None
+        self.next_look = 0
         self.notify = notify
         self.running = running or ""
         if running is None:
@@ -108,12 +119,13 @@ class Updater:
                     current, target, count = self.inspect()
                     restart = bool(self.running and self.running != current)
                     available = count > 0 or restart
+                    self.games = target if count and not restart and self.only_games(current, target) else None
                     self.save(status="available" if available else "current", available=available,
                               can_update=available, current=current[:8], latest=target[:8], commits=count,
                               checked_at=time.time(),
-                              message=("%d new commit%s available. Update restarts the TV app." % (count, "" if count == 1 else "s"))
+                              message=GAMES_WAIT if self.games and self.games != self.tried else ("%d new commit%s available. Update restarts the TV app." % (count, "" if count == 1 else "s"))
                               if count else ("Restart to finish applying the downloaded update." if restart else "Your TV is up to date."))
-                    if available and self.notify and self.status().get("notified") != target:
+                    if available and not self.games and self.notify and self.status().get("notified") != target:
                         if self.notify():
                             self.save(notified=target)
                 except (UpdateError, OSError, ValueError) as exc:
@@ -128,9 +140,37 @@ class Updater:
         threading.Thread(target=self._check, daemon=True).start()
         return self.status()
 
-    def tick(self):
-        if time.monotonic() >= self.next_check:
+    def only_games(self, current, target):
+        """Nothing but the Nexus Play package differs, so the TV app itself can't break. The package was tested and
+        started once before it was committed (.github/workflows/nexus-play-kit.yml)."""
+        names = self.git("diff", "--name-only", "--no-renames", current, target).splitlines()
+        if not names or not all(name.startswith(KIT) or name == SWITCH for name in names):
+            return False
+        try:
+            return json.loads(self.git("show", target + ":" + SWITCH)).get("on") is True
+        except (UpdateError, ValueError, AttributeError):
+            return False
+
+    def tick(self, in_use=None):
+        """`in_use()`: somebody watches, plays, listens or has just pressed something. Only asked while new games wait."""
+        now = time.monotonic()
+        if now >= self.next_check:
             self.check()
+        if not in_use or not self.games or self.games == self.tried or now < self.next_look:
+            return
+        self.next_look = now + LOOK
+        if in_use():
+            self.quiet_since = None
+            return
+        if self.quiet_since is None:
+            self.quiet_since = now
+        if now - self.quiet_since < QUIET or not self.status().get("can_update"):
+            return
+        self.tried, self.quiet_since = self.games, None
+        try:
+            self.apply()
+        except UpdateError:
+            pass    # the status says why; Update now is still there
 
     def apply(self):
         with self.locked():

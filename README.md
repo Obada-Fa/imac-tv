@@ -186,8 +186,9 @@ Run the installer on the TV to add the receiver dependencies. If the iPhone can'
 
 ## Nexus Play updates
 
-The copy of Nexus Play in `tvapp/games/nexus-play/` is kept level with `main` of [nexusplay](https://github.com/Obada-Fa/nexusplay) by the GitHub Actions workflow **Nexus Play kit** (`.github/workflows/nexus-play-kit.yml`). About every 15 minutes it compares the commit in `kit.json` with that `main`. If it differs, it tests and builds the package, starts it once, and commits it here as `Nexus Play <version>`. If any step fails, `main` stays as it was. The TV then offers the new version with **Update now**, as for its own updates.
+The copy of Nexus Play in `tvapp/games/nexus-play/` is kept level with `main` of [nexusplay](https://github.com/Obada-Fa/nexusplay) by the GitHub Actions workflow **Nexus Play kit** (`.github/workflows/nexus-play-kit.yml`). About every 15 minutes it compares the commit in `kit.json` with that `main`. If it differs, it tests and builds the package, starts it once, and commits it here as `Nexus Play <version>`. If any step fails, `main` stays as it was. The TV looks every 30 minutes. If nothing but this package changed, it installs it by itself once nobody has used the TV for 5 minutes (Home in front; no film, game, music, screen sharing or phone sound). The TV app restarts for a few seconds. If the TV app itself changed too, it waits for **Update now**, as before.
 
+- **Stop the TV from installing by itself:** set `"on": false` in `tvapp/games/auto.json` on `main`. New games then wait for **Update now**.
 - **Start it by hand:** Actions → Nexus Play kit → Run workflow, or `gh workflow run nexus-play-kit.yml`.
 - **Stop it:** Actions → Nexus Play kit → ··· → Disable workflow, or `gh workflow disable nexus-play-kit.yml` (`enable` starts it again).
 - **A bad package:** disable the workflow first, then revert its commit; otherwise the next run brings the package back. Enable it again once nexusplay's `main` is fixed.

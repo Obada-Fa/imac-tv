@@ -819,7 +819,7 @@ class Controller:
         threading.Thread(target=self._watch_music_handoff, daemon=True).start()
         while True:
             time.sleep(2)
-            self.updater.tick()
+            self.updater.tick(self._in_use)
             self._deps_tick()
             self.sharing.ensure_airplay()
             if time.monotonic() - self._yt_check_at >= 60:
@@ -845,6 +845,16 @@ class Controller:
                     threading.Thread(target=self._show_home, daemon=True).start()
                 if self.app == "home" and not window_for("home") and not self.home_lock.locked():
                     threading.Thread(target=self._show_home, daemon=True).start()
+
+    def _in_use(self):
+        """Somebody watches, plays, listens, or used the remote in the last minutes. When it can't tell: yes."""
+        try:
+            return bool(self.app != "home" or self.phase != "ready" or not window_for("home") or self.sharing.state().get("source")
+                        or self.flow.clock() - self.flow.last_input < updater.QUIET or PHONE_MIC.active or PHONE_SPEAKER.active
+                        or playback()["active"] or music_cast.now(DATA) or (nowplaying.current() or {}).get("status") == "Playing")
+        except Exception:
+            LOG.exception("Could not tell whether the TV is in use")
+            return True
 
     def _deps_tick(self):
         try:

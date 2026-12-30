@@ -209,3 +209,102 @@ class UpdaterTests(unittest.TestCase):
             self.assertEqual(self.worker(), 1)
         self.assertEqual(self.source.read_text(), "new edits\n")
         self.assertEqual(self.git("rev-parse", "HEAD"), self.old)
+
+
+class GamesByThemselves(unittest.TestCase):
+    """New games install without a click, but only they, and only when nobody uses the TV."""
+    git, publish, worker = UpdaterTests.git, UpdaterTests.publish, UpdaterTests.worker
+
+    def setUp(self):
+        UpdaterTests.setUp(self)
+        (self.root / updater.KIT).mkdir(parents=True)
+        self.kit = self.root / updater.KIT / "server.js"
+        self.kit.write_text("1")
+        self.switch = self.root / updater.SWITCH
+        self.switch.write_text('{"on": true}')
+        self.git("add", ".")
+        self.git("commit", "-m", "Games")
+        self.git("push", "origin", "main")
+        self.old = self.git("rev-parse", "HEAD")
+        self.u = updater.Updater(self.root, self.base / "data")
+        self.u.next_check = float("inf")
+        self.now = 1000.0
+
+    def games(self, switch='{"on": true}', app=False):
+        self.kit.write_text("2")
+        self.switch.write_text(switch)
+        target = self.publish("VERSION = 2\n" if app else "VERSION = 1\n")
+        self.u._check()
+        self.assertTrue(self.u.status()["can_update"])      # the button is always there
+        return target
+
+    def run_for(self, seconds, in_use):
+        """How often it installed by itself in this time."""
+        with mock.patch.object(updater.time, "monotonic", side_effect=lambda: self.now), \
+                mock.patch.object(self.u, "apply") as apply:
+            for _ in range(seconds // 2):
+                self.now += 2
+                self.u.tick(lambda: in_use)
+        return apply.call_count
+
+    def test_installs_once_after_five_quiet_minutes(self):
+        self.u.notify = mock.Mock(return_value=True)
+        self.games()
+        self.assertIn("by themselves", self.u.status()["message"])
+        self.u.notify.assert_not_called()
+        self.assertEqual(self.run_for(280, False), 0)
+        self.assertEqual(self.run_for(60, False), 1)
+        self.u._check()
+        self.assertEqual(self.run_for(3600, False), 0)      # a version that failed is not tried over and over
+
+    def test_waits_while_the_tv_is_used_and_then_counts_from_the_start(self):
+        self.games()
+        self.assertEqual(self.run_for(3600, True), 0)
+        self.assertEqual(self.run_for(200, False), 0)
+        self.assertEqual(self.run_for(20, True), 0)
+        self.assertEqual(self.run_for(280, False), 0)
+        self.assertEqual(self.run_for(60, False), 1)
+
+    def test_a_change_to_the_tv_app_waits_for_the_button(self):
+        self.games(app=True)
+        self.assertEqual(self.run_for(3600, False), 0)
+
+    def test_the_switch_on_main_turns_it_off_and_a_broken_one_too(self):
+        for text in ('{"on": false}', "nonsense", "[]"):
+            with self.subTest(text):
+                self.games(text)
+                self.assertEqual(self.run_for(3600, False), 0)
+                self.git("push", "--force", "origin", self.old + ":main")    # a throwaway repository of this test
+
+    def test_the_new_games_are_really_installed(self):
+        target = self.games()
+        self.assertEqual(self.worker(), 0)
+        self.assertEqual(self.git("rev-parse", "HEAD"), target)
+        self.assertEqual(self.kit.read_text(), "2")
+
+
+class InUse(unittest.TestCase):
+    """Every one of these alone must keep the TV from restarting."""
+    def ask(self, app="home", phase="ready", home=1, source=None, last=0, mic=False, speaker=False, playing=False, cast=None, media=None):
+        import server
+        tv = mock.Mock(app=app, phase=phase)
+        tv.flow = mock.Mock(last_input=last, clock=lambda: 10000.0)
+        tv.sharing.state.return_value = {"source": source}
+        with mock.patch.object(server, "window_for", return_value=home), mock.patch.object(server, "playback", return_value={"active": playing}), \
+                mock.patch.object(server.music_cast, "now", return_value=cast), mock.patch.object(server.nowplaying, "current", return_value=media), \
+                mock.patch.object(server, "PHONE_MIC", mock.Mock(active=mic)), mock.patch.object(server, "PHONE_SPEAKER", mock.Mock(active=speaker)):
+            return server.Controller._in_use(tv)
+
+    def test_quiet_home(self):
+        self.assertFalse(self.ask())
+        self.assertFalse(self.ask(media={"status": "Paused"}, last=10000 - updater.QUIET))
+
+    def test_everything_that_counts_as_use(self):
+        for case in ({"app": "nexus-play"}, {"phase": "opening"}, {"home": None}, {"source": "airplay"}, {"last": 9990}, {"mic": True}, {"speaker": True},
+                     {"playing": True}, {"cast": {"status": "Paused"}}, {"media": {"status": "Playing"}}):
+            with self.subTest(case):
+                self.assertTrue(self.ask(**case))
+
+    def test_not_knowing_counts_as_use(self):
+        with mock.patch("server.LOG"):
+            self.assertTrue(self.ask(source=None, last=None))
