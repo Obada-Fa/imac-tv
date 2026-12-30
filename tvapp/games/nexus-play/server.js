@@ -19988,8 +19988,8 @@ function onlyRoom() {
   return own.length === 1 ? own[0][0] : null;
 }
 function session(room) {
-  let controller = mainRemote(room), players = [...room.players.values()].map(({ id, name, color }) => ({ id, name, color, here: !!room.seats.get(id).socketId }));
-  return { ...room.session, players, hostAway: !room.hostSocketId, gameName: room.currentGame?.gameName ?? "", controllerId: controller?.id ?? null, controllerName: controller?.name ?? "" };
+  let controller = mainRemote(room), players = [...room.players.values()].map(({ id, name, color }) => ({ id, name, color, here: !!room.seats.get(id).socketId })), invite = !!room.inviting && room.inviting === controller?.id && (!room.currentGame || room.session.paused);
+  return { ...room.session, invite, players, hostAway: !room.hostSocketId, gameName: room.currentGame?.gameName ?? "", controllerId: controller?.id ?? null, controllerName: controller?.name ?? "" };
 }
 function broadcast(room) {
   io2.to(room.hostSocketId).emit("session_state", session(room));
@@ -20137,6 +20137,8 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
           hostKey: isKey(hostKey) ? hostKey : null,
           hostTimer: null,
           leadId: null,
+          inviting: null,
+          // the player who asked for the large QR code
           players: /* @__PURE__ */ new Map(),
           seats: /* @__PURE__ */ new Map(),
           // playerId → { playerKey, tabKey, socketId | null, timer }
@@ -20220,7 +20222,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
         let room = rooms.get(roomCode);
         if (!controls(room, socket) || !room.currentGame) return;
         let s = room.session;
-        if (action === "menu")
+        if (room.inviting = null, action === "menu")
           s.paused = !0, s.confirm = null, s.menuIndex = 0;
         else if (s.paused) {
           if (action === "cancel") s.confirm = null;
@@ -20235,6 +20237,9 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
             }
         } else return;
         broadcast(room);
+      }), socket.on("invite_show", ({ roomCode, open }) => {
+        let room = rooms.get(roomCode);
+        !controls(room, socket) || typeof open != "boolean" || open && (socket.id === room.hostSocketId || room.currentGame && !room.session.paused) || (room.inviting = open ? socket.data.playerId : null, broadcast(room));
       }), socket.on("sound_turn", ({ roomCode, action }) => {
         let room = rooms.get(roomCode);
         !controls(room, socket) || !["up", "down", "mute"].includes(action) || io2.to(room.hostSocketId).emit("sound_turn", { action });
@@ -20255,7 +20260,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
         !room || room.hostSocketId !== socket.id || !room.session.rules || (room.session.rules = !1, broadcast(room));
       }), socket.on("remote_give", ({ roomCode, playerId }) => {
         let room = rooms.get(roomCode);
-        !controls(room, socket) || typeof playerId != "string" || !room.seats.get(playerId)?.socketId || (room.leadId = playerId, broadcast(room));
+        !controls(room, socket) || typeof playerId != "string" || !room.seats.get(playerId)?.socketId || (room.leadId = playerId, room.inviting = null, broadcast(room));
       }), socket.on("steer", ({ roomCode, angle: angle3 }) => {
         if (angle3 !== null && (typeof angle3 != "number" || !Number.isFinite(angle3)) || !roomCode) return;
         let room = rooms.get(roomCode);
@@ -20307,12 +20312,12 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
         let roomCode = socket.data.roomCode;
         if (!roomCode) return;
         let room = rooms.get(roomCode);
-        !room || room.hostSocketId !== socket.id || (room.currentGame = { gameIndex, gameName }, gameName !== "ArrowJam" && songs.dropRoom(room, "closed"), room.session.interrupted = "", room.session.rules = rules === !0, room.session.paused = !1, room.session.confirm = null, room.session.revision++, gameName === ROULETTE_NAME ? startRoulette(room) : stopRoulette(room), broadcast(room), io2.to(roomCode).except(socket.id).emit("game_started", { gameIndex, gameName }));
+        !room || room.hostSocketId !== socket.id || (room.currentGame = { gameIndex, gameName }, room.inviting = null, gameName !== "ArrowJam" && songs.dropRoom(room, "closed"), room.session.interrupted = "", room.session.rules = rules === !0, room.session.paused = !1, room.session.confirm = null, room.session.revision++, gameName === ROULETTE_NAME ? startRoulette(room) : stopRoulette(room), broadcast(room), io2.to(roomCode).except(socket.id).emit("game_started", { gameIndex, gameName }));
       }), socket.on("game_ended", () => {
         let roomCode = socket.data.roomCode;
         if (!roomCode) return;
         let room = rooms.get(roomCode);
-        !room || room.hostSocketId !== socket.id || (room.currentGame = null, stopRoulette(room), songs.dropRoom(room, "closed"), room.session.rules = !1, room.session.paused = !1, room.session.confirm = null, room.session.revision++, broadcast(room), io2.to(roomCode).emit("game_ended"));
+        !room || room.hostSocketId !== socket.id || (room.currentGame = null, room.inviting = null, stopRoulette(room), songs.dropRoom(room, "closed"), room.session.rules = !1, room.session.paused = !1, room.session.confirm = null, room.session.revision++, broadcast(room), io2.to(roomCode).emit("game_ended"));
       }), socket.on("slither_status", (payload) => {
         let room = rooms.get(socket.data.roomCode);
         !room || room.hostSocketId !== socket.id || !room.players.has(payload.playerId) || io2.to(payload.playerId).volatile.emit("slither_status", payload);
