@@ -20291,6 +20291,8 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
             // The rules card is on the screen, so the game hasn't begun. `sound`: volume of the shared screen, which owns it.
             rules: !1,
             sound: { volume: 8, muted: !1, blocked: !1 },
+            // How the shared screen draws PongArena's court; the screen owns it, the menu names it.
+            pongLook: "original",
             // The score of the evening lives on the shared screen; the main remote only needs to know this much.
             evening: { games: 0, hidden: !1 },
             // The server restarted under a running game: the screen tells which one was lost.
@@ -20366,12 +20368,14 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
           else if (action === "confirm" && s.confirm) {
             let execute = s.confirm;
             s.confirm = null, s.paused = !1, io2.to(room.hostSocketId).emit("remote_execute", { action: execute });
-          } else if (!s.confirm)
-            if (action === "up" || action === "down") s.menuIndex = (s.menuIndex + (action === "up" ? 2 : 1)) % 3;
+          } else if (!s.confirm) {
+            let entries = ["resume", "restart", "lobby"], n = room.currentGame.gameName === "PongArena" ? entries.push("look") : entries.length;
+            if (action === "up" || action === "down") s.menuIndex = (s.menuIndex + (action === "up" ? n - 1 : 1)) % n;
             else {
-              let selected = action === "select" ? ["resume", "restart", "lobby"][s.menuIndex] : action;
-              selected === "resume" ? s.paused = !1 : (selected === "restart" || selected === "lobby") && (s.confirm = selected);
+              let selected = action === "select" ? entries[s.menuIndex] : action;
+              selected === "resume" ? s.paused = !1 : selected === "restart" || selected === "lobby" ? s.confirm = selected : selected === "look" && entries.includes("look") && io2.to(room.hostSocketId).emit("player_pong_look", {});
             }
+          }
         } else return;
         broadcast(room);
       }), socket.on("invite_show", ({ roomCode, open }) => {
@@ -20383,6 +20387,9 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
       }), socket.on("host_sound", ({ volume, muted, blocked }) => {
         let room = rooms.get(socket.data.roomCode);
         !room || room.hostSocketId !== socket.id || !Number.isInteger(volume) || volume < 0 || volume > 10 || (room.session.sound = { volume, muted: !!muted, blocked: !!blocked }, broadcast(room));
+      }), socket.on("host_pong_look", ({ look }) => {
+        let room = rooms.get(socket.data.roomCode);
+        !room || room.hostSocketId !== socket.id || !["original", "box", "letters"].includes(look) || (room.session.pongLook = look, broadcast(room));
       }), socket.on("evening_turn", ({ roomCode, action }) => {
         let room = rooms.get(roomCode);
         !controls(room, socket) || !["new", "hide", "show", "end"].includes(action) || action === "end" && room.currentGame || io2.to(room.hostSocketId).emit("evening_turn", { action });
