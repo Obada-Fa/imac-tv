@@ -20449,9 +20449,9 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
         !room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || io2.to(room.hostSocketId).emit("player_respawn_request", {
           playerId: socket.data.playerId
         });
-      }), socket.on("slither_fire", ({ roomCode }) => {
+      }), socket.on("slither_fire", ({ roomCode, down }) => {
         let room = rooms.get(roomCode);
-        !room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || io2.to(room.hostSocketId).emit("player_slither_fire", { playerId: socket.data.playerId });
+        !room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || io2.to(room.hostSocketId).emit("player_slither_fire", { playerId: socket.data.playerId, ...typeof down == "boolean" && { down } });
       }), socket.on("slither_buy", ({ roomCode, item }) => {
         if (!["gun", "wheels", "shield", "magnet", "mines"].includes(item)) return;
         let room = rooms.get(roomCode);
