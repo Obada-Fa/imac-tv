@@ -1,7 +1,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import net from 'node:net';
-import { Mpv, MpvPlayer, control, serveControl } from '../receiver.mjs';
+import net from 'node:net'; import { spawn } from 'node:child_process';
+import { Mpv, MpvPlayer, Resolver, control, serveControl } from '../receiver.mjs';
 // Player checks against a stand-in mpv (dev/fake_mpv.py). Needs node_modules: npm ci in music_cast/.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 import { PLAYER_STATUSES as P, DefaultLogger } from 'yt-cast-receiver';
@@ -11,9 +11,11 @@ const nowFile = path.join(dir, 'now.json'), volFile = path.join(dir, 'vol.json')
 const now = () => JSON.parse(fs.readFileSync(nowFile, 'utf8'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let vol = { level: 40, muted: false };
-const mpv = new Mpv({ bin: path.join(HERE, 'fake_mpv.py'), sock: path.join(dir, 'mpv.sock'), ytdlp: '/x/yt-dlp', jsRuntime: 'node:/n/node' });
+const mpv = new Mpv({ bin: path.join(HERE, 'fake_mpv.py'), sock: path.join(dir, 'mpv.sock'), ytdlp: '/x/yt-dlp', jsRuntime: 'node:/n/node',
+  spawnFn: (bin, args, o) => spawn('python3', [bin, ...args], o) });       // the file may have lost its exec bit
 const player = new MpvPlayer(mpv, { nowFile, volumeFile: volFile, meta: async (id) => ({ title: 'Song ' + id, artist: 'Artist' }),
-  volume: { get: async () => vol, set: async (v) => { vol = v; } } });
+  volume: { get: async () => vol, set: async (v) => { vol = v; } },
+  resolver: new Resolver({ ytdlp: '' }) });                                 // no links of our own: mpv's ytdl hook only
 const lg = new DefaultLogger(); lg.setLevel?.('error'); player.setLogger(lg);
 const video = (id) => ({ id, client: { key: 'YTMUSIC', name: 'YouTube Music' } });
 try {

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Stand-in for mpv's JSON IPC (only what the music receiver uses). Songs last DUR seconds."""
+"""Stand-in for mpv's JSON IPC (only what the music receiver uses). Songs last DUR seconds.
+FAKE_HEARD gets a line each time a song becomes audible; links with "refused" in them fail like a 403,
+ones with "until=<ms>" only before that time."""
 import json, os, socket, sys, threading, time
 DUR = float(os.environ.get("FAKE_DUR", "2.0"))
 sock_path = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("--input-ipc-server="))
@@ -12,16 +14,22 @@ def emit(ev):
         except OSError: pass
 def pos():
     return st["pos"] if st["pause"] or not st["file"] else st["pos"] + time.monotonic() - st["t"]
+def heard():
+    if st["file"] and not st["pause"] and os.environ.get("FAKE_HEARD"):
+        with open(os.environ["FAKE_HEARD"], "a") as f: f.write(st["file"] + "\n")
 def setpause(v):
+    was = st["pause"]
     st["pos"], st["t"], st["pause"] = pos(), time.monotonic(), v
+    if was and not v: heard()
     emit({"event": "property-change", "id": 1, "name": "pause", "data": v})
 def play(url, gen):
     time.sleep(0.3)
     if gen != st["gen"]: return
     js = "js-runtimes" in st["raw"]
-    if "bad" in url or ("jsonly" in url and not js) or ("nojs" in url and js):
+    fresh = "until=" in url and time.time() * 1000 < float(url.split("until=")[1])
+    if fresh or "bad" in url or "refused" in url or ("jsonly" in url and not js) or ("nojs" in url and js):
         st["file"] = None; emit({"event": "end-file", "reason": "error"}); return
-    st.update(file=url, pos=0.0, t=time.monotonic()); emit({"event": "start-file"}); emit({"event": "file-loaded"})
+    st.update(file=url, pos=0.0, t=time.monotonic()); emit({"event": "start-file"}); emit({"event": "file-loaded"}); emit({"event": "playback-restart"}); heard()
     while gen == st["gen"]:
         time.sleep(0.05)
         if st["file"] and pos() >= DUR:
@@ -34,7 +42,9 @@ def handle(c):
         buf += d
         while b"\n" in buf:
             line, buf = buf.split(b"\n", 1)
-            m = json.loads(line); cmd = m["command"]; data = None; err = "success"
+            m = json.loads(line); cmd = m["command"]
+            if isinstance(cmd, dict): cmd = [cmd["name"], cmd["url"], cmd["flags"]]      # named arguments
+            data = None; err = "success"
             if cmd[0] == "get_property":
                 data = {"time-pos": pos() if st["file"] else None, "duration": DUR if st["file"] else None, "pause": st["pause"]}.get(cmd[1])
                 if data is None: err = "property unavailable"

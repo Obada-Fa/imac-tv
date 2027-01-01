@@ -15,7 +15,8 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import os from 'node:os';
-import YouTubeCastReceiver, { Player, PLAYER_STATUSES, RESET_PLAYER_ON_DISCONNECT_POLICIES } from 'yt-cast-receiver';
+import YouTubeCastReceiver, { DefaultPlaylistRequestHandler, Player, PLAYER_STATUSES,
+  RESET_PLAYER_ON_DISCONNECT_POLICIES } from 'yt-cast-receiver';
 import { lanInterfaces, lanAddresses, patchSsdp, heardList, setOnHeard } from './lan.mjs';
 import { loungeFetch, ScreenStore, screenTooOld } from './lounge.mjs';
 
@@ -34,6 +35,13 @@ const CODE_FILE = path.join(DATA, 'music_cast_code.json');   // "Link with TV co
 const NET_FILE = path.join(DATA, 'music_cast_net.json');     // interfaces and addresses we're discoverable on
 const CODE_MS = 15 * 60 * 1000;     // how long a code request keeps fetching codes (YouTube renews them every 5 min)
 const LOAD_TIMEOUT_MS = 45000;      // yt-dlp on a weak laptop can take a while to resolve a stream
+const LINK_TIMEOUT_MS = 15000;      // mpv opening a link we already have
+// YouTube may answer 403 to a link's first seconds. Seen 2027-01-01: links found without a JS runtime take 2 s to
+// find and work within 0.5 s or (1 in 4) never; with one they take 4 s, and always work 1.5-2.5 s later.
+const LINK_WAKE_MS = 5000;          // how long a refused link is tried again when yt-dlp gives no available_at
+const LINK_GRACE_MS = 1000;         // and how long past available_at when it does
+const LINK_SPARE_S = 30 * 60;       // a prepared link must stay valid at least this long
+const PREFETCH_DELAY_MS = 5000;     // the next song is looked up once the current one plays smoothly
 const HEARTBEAT_MS = 5000;          // the TV treats a now-playing file older than ~20 s as gone
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
@@ -74,15 +82,24 @@ export class Mpv {
 
   onEvent(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
 
-  async ensure() {
-    if (this.conn && !this.conn.destroyed) return;
+  // one attempt at a time: a second connection would deliver every mpv event twice
+  ensure() {
+    if (this.conn && !this.conn.destroyed) return Promise.resolve();
+    this.opening ??= this.#open().finally(() => { this.opening = null; });
+    return this.opening;
+  }
+
+  async #open() {
     if (!this.proc || this.proc.exitCode !== null) {
       try { fs.unlinkSync(this.sock); } catch { /* not there */ }
       // mpv's errors (and yt-dlp's, through the ytdl hook) go to our stdout, i.e. music_cast.log
       const args = ['--idle=yes', '--no-video', '--quiet', '--input-terminal=no', '--msg-level=all=error,ytdl_hook=warn',
         '--audio-display=no', '--ytdl-format=bestaudio/best', `--input-ipc-server=${this.sock}`, '--volume=100',
         '--title=Nexus TV music'];
-      if (this.ytdlp) args.push(`--script-opts=ytdl_hook-ytdl_path=${this.ytdlp}`);
+      // a refused audio link fails at once instead of going through yt-dlp as if it were a web page
+      const opts = ['ytdl_hook-exclude=googlevideo%.com'];
+      if (this.ytdlp) opts.push(`ytdl_hook-ytdl_path=${this.ytdlp}`);
+      args.push(`--script-opts=${opts.join(',')}`);
       this.proc = this.spawnFn(this.bin, args, { stdio: ['ignore', 'inherit', 'inherit'] });
       this.proc.on('exit', (code) => { log('mpv exited', code); this.conn = null; });
     }
@@ -157,6 +174,119 @@ export class Mpv {
   }
 }
 
+// ---- audio links, found with yt-dlp ahead of mpv: alongside the library's own lookup, and for the next song
+// while the current one plays. Links are tied to this address and expire, so mpv may still refuse one.
+export class Resolver {
+  constructor({ ytdlp = YTDLP, execFn = execFile, fetchFn = fetch, wakeMs = LINK_WAKE_MS } = {}) {
+    this.ytdlp = ytdlp;
+    this.fetchFn = fetchFn;
+    this.wakeMs = wakeMs;
+    this.execFn = execFn;
+    this.links = new Map();          // key -> {url, userAgent, expires, wakeBy}
+    this.running = new Map();        // key -> {id, child, done}
+  }
+
+  static key(id, mode) { return `${id} ${mode['js-runtimes'] || ''}`; }
+
+  // {url, userAgent}, {refused: true} when yt-dlp says the song can't be had, or null (no yt-dlp, timeout, stopped)
+  get(id, mode = {}) {
+    const key = Resolver.key(id, mode);
+    if (this.has(id, mode)) return Promise.resolve(this.links.get(key));
+    this.links.delete(key);
+    if (!this.ytdlp) return Promise.resolve(null);
+    if (this.running.has(key)) return this.running.get(key).done;
+    const job = { id, child: null, done: null };
+    job.done = new Promise((resolve) => {
+      const args = ['--no-warnings', '--no-playlist', '-J', '-f', 'bestaudio/best'];
+      if (mode['js-runtimes']) args.push('--js-runtimes', mode['js-runtimes']);
+      args.push('--', `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`);
+      job.child = this.execFn(this.ytdlp, args, { timeout: LOAD_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 }, (err, out) => {
+        if (this.running.get(key) === job) this.running.delete(key);
+        if (err) { resolve(err.code === 1 && !err.killed ? { refused: true } : null); return; }
+        const link = parseLink(out, this.wakeMs);
+        if (link) {
+          this.links.set(key, link);
+          if (this.links.size > 20) this.links.delete(this.links.keys().next().value);
+        }
+        resolve(link);
+      });
+    });
+    this.running.set(key, job);
+    return job.done;
+  }
+
+  has(id, mode = {}) {
+    return (this.links.get(Resolver.key(id, mode))?.expires || 0) - Date.now() / 1000 > LINK_SPARE_S;
+  }
+
+  // Have a link for this song that YouTube really serves, in the first mode that gives one.
+  async ready(id, modes, wanted = () => true) {
+    for (const mode of modes) {
+      const link = await this.get(id, mode);
+      if (!wanted()) return false;
+      if (!link?.url) continue;
+      const ok = await this.#served(link, wanted);
+      if (ok || !wanted()) return ok;
+      this.forget(id, mode);
+    }
+    return false;
+  }
+
+  async #served(link, wanted) {
+    for (;;) {
+      try {
+        const res = await this.fetchFn(link.url, { headers: { Range: 'bytes=0-', 'User-Agent': link.userAgent || 'mpv' },
+          signal: AbortSignal.timeout(5000) });
+        res.body?.cancel().catch(() => {});
+        if (res.ok) return true;
+      } catch { /* try again */ }
+      if (!wanted() || Date.now() >= link.wakeBy) return false;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+
+  forget(id, mode = {}) { this.links.delete(Resolver.key(id, mode)); }
+
+  // stop looking up every song but this one: a weak TV can't spare the CPU for a song nobody waits for
+  only(id) {
+    for (const [key, job] of this.running) {
+      if (job.id === id) continue;
+      this.running.delete(key);
+      try { job.child?.kill('SIGTERM'); } catch { /* gone */ }
+    }
+  }
+}
+
+// wakeBy: until then a refusal may only mean that the link is too fresh (yt-dlp's available_at, when it says)
+function parseLink(json, wakeMs) {
+  try {
+    const info = JSON.parse(json);
+    const url = new URL(info.url);
+    if (!/^https?:$/.test(url.protocol)) return null;
+    const now = Date.now(), at = Number(info.available_at) * 1000;
+    return { wakeBy: at ? Math.min(Math.max(now, at) + LINK_GRACE_MS, now + 2 * wakeMs) : now + wakeMs,
+      url: url.href, userAgent: String(info.http_headers?.['User-Agent'] || ''),
+      expires: Number(url.searchParams.get('expire')) || Date.now() / 1000 + 3600 };
+  } catch {
+    return null;
+  }
+}
+
+// The library looks up a song's neighbours before it plays it. A failed lookup only costs previous/next, not the song.
+export class Neighbours extends DefaultPlaylistRequestHandler {
+  async getPreviousNextVideos(target, playlist) {
+    const t0 = performance.now();
+    try {
+      return await super.getPreviousNextVideos(target, playlist);
+    } catch (e) {
+      log('previous/next lookup failed for', target.id, e?.message || e);
+      return { previous: null, next: null };
+    } finally {
+      log('previous/next lookup for', target.id, 'took', `${Math.round(performance.now() - t0)} ms`);
+    }
+  }
+}
+
 // ---- system volume (the one the TV and VacuumTube share)
 function pactl(args) {
   return new Promise((resolve) => {
@@ -176,7 +306,8 @@ const STATUS_NAMES = { [PLAYER_STATUSES.PLAYING]: 'Playing', [PLAYER_STATUSES.PA
   [PLAYER_STATUSES.LOADING]: 'Loading' };
 
 export class MpvPlayer extends Player {
-  constructor(mpv, { nowFile = NOW_FILE, volumeFile = VOLUME_FILE, meta = fetchMeta, volume = null } = {}) {
+  constructor(mpv, { nowFile = NOW_FILE, volumeFile = VOLUME_FILE, meta = fetchMeta, volume = null,
+    resolver = new Resolver(), prefetchDelay = PREFETCH_DELAY_MS } = {}) {
     super();
     this.mpv = mpv;
     this.nowFile = nowFile;
@@ -187,59 +318,211 @@ export class MpvPlayer extends Player {
     this.loadGen = 0;
     this.heartbeat = null;
     this.pubGen = 0;
+    this.resolver = resolver;
+    this.prefetchDelay = prefetchDelay;
+    this.prefetchTimer = null;
+    this.cancelLoad = null;
+    this.misses = 0;             // songs in a row that the leading mode's link didn't play
+    this.timing = null;
+    // The song that is replacing the current one while the library still looks up its neighbours, before it calls
+    // stop() and play(): {id, done, looked}. The old song is cut and this one is already loading.
+    this.pending = null;
+    const update = this.queue.updateByMessage.bind(this.queue);
+    this.queue.updateByMessage = async (message, client) => {
+      const pending = message.name === 'setPlaylist' ? this.#picked(message.payload, client) : null;
+      await update(message, client);
+      if (pending) pending.looked = true;
+      await this.#dropOrphan();
+      this.#prefetchSoon();
+    };
     mpv.onEvent((e) => this.#event(e));
     this.on('state', () => this.#publish());
   }
 
+  // a song picked on the phone; null when the library won't play it (the one already on)
+  #picked(data, client) {
+    if (!data?.listId || !data.currentIndex || !data.videoId) return null;
+    const now = this.queue.current;
+    if (now?.id === data.videoId && now.context?.index === parseInt(data.currentIndex, 10)) return null;
+    return this.#prepare({ id: data.videoId, client }, parseInt(data.currentTime, 10) || 0);
+  }
+
+  #prepare(video, position, looked = false) {
+    this.pending = { id: video.id, done: null, looked };
+    this.pending.done = this.#begin(video, position);
+    return this.pending;
+  }
+
+  // the queue was cleared during the lookup, so the library won't play the song we already started
+  async #dropOrphan() {
+    if (this.pending && this.queue.current?.id !== this.pending.id) await this.#halt();
+  }
+
+  async next(AID) {
+    if (!this.queue.isUpdating && this.queue.hasNext) this.#prepare(this.queue.getState().next, 0, true);
+    const ok = await super.next(AID);
+    await this.#dropOrphan();
+    return ok;
+  }
+
+  async previous(AID) {
+    if (!this.queue.isUpdating && this.queue.hasPrevious) this.#prepare(this.queue.getState().previous, 0, true);
+    const ok = await super.previous(AID);
+    await this.#dropOrphan();
+    return ok;
+  }
+
+  async reset(AID) {
+    if (this.pending) await this.#halt();
+    return super.reset(AID);
+  }
+
   async doPlay(video, position) {
-    await this.mpv.ensure();
+    const pending = this.pending;
+    let ok;
+    if (pending?.id === video.id) {
+      // kept until its own lookup is done: after two quick picks the library plays the second one twice
+      if (pending.looked) this.pending = null;
+      await this.#set('pause', false);           // in case pause was pressed meanwhile
+      ok = await pending.done;
+    } else {
+      this.pending = null;
+      ok = await this.#begin(video, position);
+    }
+    if (ok) this.#prefetchSoon();
+    return ok;
+  }
+
+  // Cut the old song and load this one; true once it plays.
+  #begin(video, position) {
     const gen = ++this.loadGen;
+    this.cancelLoad?.();
+    this.resolver.only(video.id);
+    clearTimeout(this.prefetchTimer);
+    this.timing = { id: video.id, t0: performance.now(), ready: false, link: 0 };
     this.track = { id: video.id, title: '', artist: '', art: `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg` };
     this.meta(video.id).then((m) => {
       if (gen === this.loadGen && m) { Object.assign(this.track, m); this.#publish(); }
     }).catch(() => {});
+    this.#publish();
+    return this.#start(video.id, position, gen).catch((e) => { log('could not play', video.id, e.message); return false; });
+  }
+
+  async #start(id, position, gen) {
+    const stale = () => gen !== this.loadGen;
+    await this.mpv.ensure();
+    if (stale()) return false;
+    await this.mpv.command(['stop']);            // before un-pausing: a paused old song must not be heard again
+    if (stale()) return false;
     await this.mpv.command(['set_property', 'pause', false]);
-    let ok = false;
-    for (const mode of [...this.mpv.ytdlModes]) {
-      if (gen !== this.loadGen) break;
-      ok = await this.#load(video.id, gen, mode);
-      if (ok) { this.mpv.preferMode(mode); break; }
-      if (gen === this.loadGen && this.mpv.ytdlModes.length > 1) {
-        log('could not play', video.id, mode['js-runtimes'] ? 'with a JS runtime' : 'without a JS runtime');
+    let ok = false, refused = 0;
+    const leader = this.mpv.ytdlModes[0];
+    const modes = [...this.mpv.ytdlModes].sort((a, b) => this.resolver.has(id, b) - this.resolver.has(id, a));
+    for (const mode of modes) {
+      if (stale()) return false;
+      const ready = this.resolver.has(id, mode), t = performance.now();
+      const link = await this.resolver.get(id, mode);
+      if (stale()) return false;
+      if (link?.refused) refused++;
+      if (!link?.url) continue;
+      if (this.timing) Object.assign(this.timing, { ready, link: performance.now() - t });
+      const open = { name: 'loadfile', url: link.url, flags: 'replace',
+        ...(link.userAgent ? { options: { 'user-agent': link.userAgent } } : {}) };
+      ok = await this.#load(open, gen, LINK_TIMEOUT_MS);
+      const other = modes[modes.indexOf(mode) + 1];
+      if (!ok && !stale() && other) this.resolver.get(id, other);      // in case this link never works
+      while (!ok && !stale() && Date.now() < link.wakeBy) {       // too fresh: the same link works in a moment
+        await new Promise((r) => setTimeout(r, 250));
+        if (!stale()) ok = await this.#load(open, gen, LINK_TIMEOUT_MS);
       }
+      if (ok) {                                  // one dead link is no reason to lead with the slower mode
+        this.misses = mode === leader ? 0 : this.misses + 1;
+        if (this.misses >= 3) { this.mpv.preferMode(mode); this.misses = 0; }
+        this.resolver.only(null);                // the other lookup isn't needed
+        break;
+      }
+      if (stale()) return false;
+      this.resolver.forget(id, mode);
+      log('mpv could not open the link for', id, mode['js-runtimes'] ? 'found with a JS runtime' : 'found without a JS runtime');
     }
+    if (!ok && refused < modes.length) ok = await this.#loadPage(id, gen);
+    if (stale()) return false;
     if (ok && position > 1) {
       try { await this.mpv.command(['seek', position, 'absolute']); } catch { /* starts from 0 */ }
     }
-    if (!ok) log('could not play', video.id);
+    if (!ok) log('could not play', id);
     return ok;
   }
 
-  async #load(id, gen, mode) {
-    const loaded = new Promise((resolve) => {
-      const timer = setTimeout(() => { off(); resolve(false); }, LOAD_TIMEOUT_MS);
-      const off = this.mpv.onEvent((e) => {
-        if (gen !== this.loadGen) { clearTimeout(timer); off(); resolve(false); return; }
-        if (e.event === 'file-loaded') { clearTimeout(timer); off(); resolve(true); }
-        else if (e.event === 'end-file' && e.reason === 'error') { clearTimeout(timer); off(); resolve(false); }
-      });
-    });
-    try {
-      await this.mpv.command(['set_property', 'ytdl-raw-options', mode]);   // read by the ytdl hook per load
-    } catch (e) {
-      log('could not set ytdl-raw-options:', e.message);
+  // The slower way, when no link of ours works: mpv opens the song's page and runs yt-dlp itself.
+  async #loadPage(id, gen) {
+    for (const mode of [...this.mpv.ytdlModes]) {
+      if (gen !== this.loadGen) return false;
+      try {
+        await this.mpv.command(['set_property', 'ytdl-raw-options', mode]);   // read by the ytdl hook per load
+      } catch (e) {
+        log('could not set ytdl-raw-options:', e.message);
+      }
+      if (gen !== this.loadGen) return false;
+      if (await this.#load(['loadfile', `https://www.youtube.com/watch?v=${id}`, 'replace'], gen, LOAD_TIMEOUT_MS)) {
+        this.mpv.preferMode(mode);
+        return true;
+      }
+      if (gen === this.loadGen && this.mpv.ytdlModes.length > 1) {
+        log('could not play', id, mode['js-runtimes'] ? 'with a JS runtime' : 'without a JS runtime');
+      }
     }
-    await this.mpv.command(['loadfile', `https://www.youtube.com/watch?v=${id}`, 'replace']);
+    return false;
+  }
+
+  async #load(command, gen, timeout) {
+    let finish;
+    const loaded = new Promise((resolve) => {
+      const timer = setTimeout(() => finish(false), timeout);
+      const off = this.mpv.onEvent((e) => {
+        if (e.event === 'file-loaded') finish(gen === this.loadGen);
+        else if (e.event === 'end-file' && e.reason === 'error') finish(false);
+      });
+      finish = (ok) => { clearTimeout(timer); off(); if (this.cancelLoad === cancel) this.cancelLoad = null; resolve(ok); };
+    });
+    const cancel = () => finish(false);
+    this.cancelLoad = cancel;
+    try { await this.mpv.command(command); } catch (e) { log('loadfile failed:', e.message); finish(false); }
     return loaded;
+  }
+
+  // Look up the next song's link while this one plays, so that "next" starts almost at once.
+  #prefetchSoon() {
+    clearTimeout(this.prefetchTimer);
+    this.prefetchTimer = setTimeout(() => {
+      if (this.pending || ![PLAYER_STATUSES.PLAYING, PLAYER_STATUSES.PAUSED].includes(this.status)) return;
+      const { next, autoplay } = this.queue.getState();
+      const id = (next || autoplay)?.id;
+      const gen = this.loadGen;
+      if (id && id !== this.track?.id) this.resolver.ready(id, this.mpv.ytdlModes, () => gen === this.loadGen).catch(() => {});
+    }, this.prefetchDelay);
+    this.prefetchTimer.unref?.();
   }
 
   async doPause() { return this.#set('pause', true); }
   async doResume() { return this.#set('pause', false); }
 
   async doStop() {
+    // the library clearing the old song before it plays the new one: that one is already cut, the new one loading
+    if (this.pending && this.queue.current?.id === this.pending.id) return true;
+    return this.#halt();
+  }
+
+  async #halt() {
+    this.pending = null;
+    this.timing = null;
     this.loadGen++;
+    this.cancelLoad?.();
+    clearTimeout(this.prefetchTimer);
+    this.resolver.only(null);
     try { await this.mpv.command(['stop']); } catch { /* already stopped */ }
     this.track = null;
+    this.#publish();
     return true;
   }
 
@@ -263,6 +546,12 @@ export class MpvPlayer extends Player {
   }
 
   #event(e) {
+    if (e.event === 'playback-restart' && this.timing) {       // the first sound of a new song
+      const { id, t0, ready, link } = this.timing, ms = (n) => `${Math.round(n)} ms`;
+      this.timing = null;
+      log('song', id, 'heard after', ms(performance.now() - t0), ready ? '(link was ready)' : `(finding the link: ${ms(link)})`);
+    }
+    if (this.pending) return;        // ends and pauses are about the song being replaced
     if (e.event === 'end-file' && e.reason === 'eof' && this.status === PLAYER_STATUSES.PLAYING) {
       this.next().catch((err) => log('next failed', err.message));     // the queue (or autoplay) goes on
     } else if (e.event === 'property-change' && e.name === 'pause' && this.track) {
@@ -276,7 +565,7 @@ export class MpvPlayer extends Player {
   }
 
   async #publish() {
-    const name = STATUS_NAMES[this.status];
+    const name = this.pending ? 'Loading' : STATUS_NAMES[this.status];
     const pub = ++this.pubGen;       // a newer state wins over a write still waiting for mpv's position
     clearInterval(this.heartbeat);
     this.heartbeat = null;
@@ -433,7 +722,8 @@ async function main() {
   const receiver = new YouTubeCastReceiver(player, {
     device: { name: NAME, screenName: NAME, brand: 'Nexus', model: 'Nexus TV' },
     dial: { port: PORT, ...(ifaces.length ? { bindToInterfaces: ifaces } : {}) },
-    app: { resetPlayerOnDisconnectPolicy: RESET_PLAYER_ON_DISCONNECT_POLICIES.ALL_EXPLICITLY_DISCONNECTED },
+    app: { resetPlayerOnDisconnectPolicy: RESET_PLAYER_ON_DISCONNECT_POLICIES.ALL_EXPLICITLY_DISCONNECTED,
+      playlistRequestHandler: new Neighbours() },
     dataStore: store,
     logLevel: process.env.IMACTV_MUSIC_LOG || 'warn',
   });
@@ -444,6 +734,7 @@ async function main() {
   const shutdown = async () => {
     try { await receiver.stop(); } catch { /* exiting anyway */ }
     writeJson(NOW_FILE, { status: 'Stopped', updated: Date.now() / 1000 });
+    player.resolver.only(null);
     mpv.quit();
     process.exit(0);
   };

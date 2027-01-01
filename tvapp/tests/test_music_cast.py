@@ -360,13 +360,19 @@ class TileLabel(unittest.TestCase):
 class ReceiverPlayer(unittest.TestCase):
     def test_player_against_a_stand_in_mpv(self):
         """Runs music_cast/dev/test_player.mjs when the receiver's packages are installed (npm ci)."""
+        self.run_checks("test_player.mjs", "ALL PLAYER CHECKS PASSED")
+
+    def test_changing_songs_never_lets_the_old_one_through(self):
+        self.run_checks("test_switch.mjs", "ALL SWITCH CHECKS PASSED")
+
+    def run_checks(self, script, passed):
         import subprocess
         node = music_cast.node_bin()
         if not node or not (music_cast.APP_DIR / "node_modules/yt-cast-receiver").is_dir():
             self.skipTest("Node 18+ and music_cast/node_modules needed")
-        out = subprocess.run([node, str(music_cast.APP_DIR / "dev/test_player.mjs")], capture_output=True,
+        out = subprocess.run([node, str(music_cast.APP_DIR / "dev" / script)], capture_output=True,
                              text=True, timeout=60)
-        self.assertIn("ALL PLAYER CHECKS PASSED", out.stdout, out.stdout + out.stderr)
+        self.assertIn(passed, out.stdout, out.stdout + out.stderr)
 
 
 class Discoverable(unittest.TestCase):
