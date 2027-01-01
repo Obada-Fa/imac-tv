@@ -2204,9 +2204,9 @@
       missing: 'Missing ' + (cast.missing || []).join(', ')}[cast.state] || '';
     const box = section(container, 'Music casting');
     box.append(switchRow('Cast from YouTube Music', text, !!cast.enabled, on => settingsCall('music_cast_service', {cmd: on ? 'start' : 'stop'})),
-      actionRow('Restart casting', 'When "Nexus TV" is missing from the cast menu', () => settingsCall('music_cast_service', {cmd: 'restart'})));
+      actionRow('Restart casting', 'When "Nexus Music" is missing from the cast menu', () => settingsCall('music_cast_service', {cmd: 'restart'})));
     if (cast.state !== 'running') return;
-    // "Nexus TV" missing from the cast menu: link the YouTube app with a code instead, or see which step fails.
+    // "Nexus Music" missing from the cast menu: link the YouTube app with a code instead, or see which step fails.
     const out = el('p', 'hint cast-out');
     out.style.whiteSpace = 'pre-line';
     const ask = async cmd => { const r = await send('music_cast_service', {cmd}); return (r && r.result) || r || {}; };
@@ -2222,7 +2222,7 @@
         out.textContent = "YouTube didn't answer; check the TV's internet.";
       } catch (e) { out.textContent = e.message; }
     });
-    const checkRow = actionRow('Check casting', 'Find out why "Nexus TV" is missing from the cast menu', async () => {
+    const checkRow = actionRow('Check casting', 'Find out why "Nexus Music" is missing from the cast menu', async () => {
       out.textContent = 'Checking… open the cast menu in YouTube Music first, so the TV can tell whether it hears this phone.';
       try {
         const lines = (await ask('check')).check || [];

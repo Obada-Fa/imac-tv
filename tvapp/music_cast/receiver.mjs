@@ -1,4 +1,4 @@
-// Nexus TV music receiver: the YouTube and YouTube Music phone apps cast to "Nexus TV" and the TV plays
+// Nexus TV music receiver: the YouTube and YouTube Music phone apps cast to "Nexus Music" and the TV plays
 // the sound only, through mpv (yt-dlp picks the audio stream), so no video is ever fetched or decoded.
 // yt-cast-receiver speaks YouTube's cast protocol; this file is the player it drives.
 //
@@ -9,7 +9,7 @@
 //   IMACTV_MUSIC_PORT  DIAL port the phone apps discover (default 8766)
 //   IMACTV_MUSIC_MPV   mpv binary (default "mpv"); IMACTV_YTDLP: yt-dlp for mpv's ytdl hook
 //   IMACTV_JS_RUNTIME  passed to yt-dlp as --js-runtimes (set only when that yt-dlp knows the option)
-//   IMACTV_MUSIC_NAME  name in the cast menu (default "Nexus TV")
+//   IMACTV_MUSIC_NAME  name in the cast menu (default "Nexus Music")
 import { spawn, execFile } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -26,7 +26,7 @@ const PORT = Number(process.env.IMACTV_MUSIC_PORT || 8766);
 const MPV = process.env.IMACTV_MUSIC_MPV || 'mpv';
 const YTDLP = process.env.IMACTV_YTDLP || '';
 const JS_RUNTIME = process.env.IMACTV_JS_RUNTIME || '';   // e.g. node:/usr/bin/node, for YouTube's player challenge
-const NAME = process.env.IMACTV_MUSIC_NAME || 'Nexus TV';
+const NAME = process.env.IMACTV_MUSIC_NAME || 'Nexus Music';
 const NOW_FILE = path.join(DATA, 'music_cast_now.json');
 const STORE_FILE = path.join(DATA, 'music_cast_store.json');
 const VOLUME_FILE = path.join(DATA, 'volume_event.json');
@@ -374,7 +374,7 @@ class FileStore {
 }
 
 // "Link with TV code" (YouTube app -> Settings -> Watch on TV -> Enter TV code): pairs the phone's YouTube
-// account with this TV through YouTube's servers, after which "Nexus TV" is listed for that phone even when the
+// account with this TV through YouTube's servers, after which "Nexus Music" is listed for that phone even when the
 // Wi-Fi discovery (SSDP) can't get through. The pairing is kept in music_cast_store.json.
 function pairCodes(receiver) {
   let service = null, timer = null, code = null;

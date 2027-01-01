@@ -172,7 +172,7 @@ ln -sf "$ROOT_DIR/scripts/cast.sh" "$HOME/.local/bin/nexus-tv-cast"
 # 3. Sudo Privileges for TV Power Off / Desktop Session Restart
 printf "\n${BLUE}${BOLD}[3/4] Configuring maintenance privileges...${NC}\n"
 # One password, once: without it the TV can't power off from the remote, and an active firewall (ufw on
-# Zorin/Ubuntu) keeps phones away: "Nexus TV" is then missing from the YouTube cast menu, because the phone
+# Zorin/Ubuntu) keeps phones away: "Nexus Music" is then missing from the YouTube cast menu, because the phone
 # hears the TV but can't open its page on TCP 8766.
 PRIV_SETUP="$APP_DIR/deploy/setup-privileges.sh"
 priv_current() {
@@ -200,7 +200,7 @@ elif sudo -n true 2>/dev/null; then
   sudo bash "$PRIV_SETUP"
 elif [ -t 0 ]; then
   printf "Nexus TV needs your password once, to let the remote power off the TV and to let phones through\n"
-  printf "the firewall (the remote, and \"Nexus TV\" in the YouTube cast menu).\n"
+  printf "the firewall (the remote, and \"Nexus Music\" in the YouTube cast menu).\n"
   sudo bash "$PRIV_SETUP" || { printf "${YELLOW}Skipped: no password given.${NC}\n"; firewall_hint; }
 else
   printf "${YELLOW}sudo requires a password and this isn't a terminal; skipping sudo privileges setup.${NC}\n"
@@ -229,7 +229,7 @@ printf "     Scan the QR code or enter the code on your phone to connect!\n"
 printf "     No camera, or connecting over Tailscale? Run ${CYAN}nexus-tv-pair${NC} for the code and addresses.\n\n"
 printf "  ${BOLD}Installed:${NC}\n"
 printf "     - ${BOLD}VacuumTube:${NC} YouTube Leanback TV interface with adblocker and remote/gamepad nav\n"
-printf "     - ${BOLD}Music casting:${NC} cast from the YouTube Music app to \"Nexus TV\" (sound only, Premium not needed)\n"
+printf "     - ${BOLD}Music casting:${NC} cast from the YouTube Music app to \"Nexus Music\" (sound only, Premium not needed)\n"
 printf "     - ${BOLD}Movies & series:${NC} built-in catalog (Cinemeta/Torrentio add-ons) played with mpv\n"
 if [ -n "${ENGINE_URL:-}" ]; then
     printf "     - ${BOLD}Engine:${NC} existing Stremio server at %s\n" "$ENGINE_URL"

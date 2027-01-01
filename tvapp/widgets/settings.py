@@ -699,10 +699,10 @@ class SettingsScreen(Screen):
 
     def render_music_cast(self):
         """Music casting: on/off, restart, a "Link with TV code" for when the phone can't find the TV over the
-        Wi-Fi, and a check of each step a phone goes through to list "Nexus TV" (music_cast.check)."""
+        Wi-Fi, and a check of each step a phone goes through to list "Nexus Music" (music_cast.check)."""
         self.section('Music casting')
         self.cast_status = self.note("Checking…", top=0)
-        # The YouTube app's "Enter TV code", always on show: linking with it lists "Nexus TV" on that phone even when
+        # The YouTube app's "Enter TV code", always on show: linking with it lists "Nexus Music" on that phone even when
         # the Wi-Fi search can't find the TV. YouTube renews the code every few minutes; we re-read it every minute.
         on = music_cast.Supervisor(display.DATA).enabled()
         self.cast_code_label = self.note("YouTube TV code  ·  asking YouTube…" if on else
@@ -711,7 +711,7 @@ class SettingsScreen(Screen):
         self.cast_detail.set_no_show_all(True)
         self.grid([self.button('Cast from YouTube Music', 'Sound only, from the YouTube or YouTube Music app', False,
                                ('cast', 'toggle'), lambda: self.cast_service('stop' if on else 'start'), toggle=on),
-                   self.button('Check casting', 'Find out why "Nexus TV" is missing from the cast menu', False,
+                   self.button('Check casting', 'Find out why "Nexus Music" is missing from the cast menu', False,
                                ('cast', 'check'), self.cast_check),
                    self.button('Restart casting', 'Starts the receiver again', False,
                                ('cast', 'restart'), lambda: self.cast_service('restart'))])

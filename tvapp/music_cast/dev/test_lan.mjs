@@ -1,4 +1,4 @@
-// lan.mjs checks: which interfaces "Nexus TV" is advertised on, and that each phone search gets one answer
+// lan.mjs checks: which interfaces "Nexus Music" is advertised on, and that each phone search gets one answer
 // from the address on the phone's subnet. Needs node_modules (npm ci in music_cast/) for the SSDP part.
 import fs from 'node:fs'; import path from 'node:path'; import assert from 'node:assert/strict';
 import dgram from 'node:dgram';

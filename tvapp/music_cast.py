@@ -1,6 +1,6 @@
 """Cast music from the YouTube / YouTube Music phone apps to the TV, sound only.
 
-`music_cast/receiver.mjs` (Node, yt-cast-receiver) shows up as "Nexus TV" in the apps' cast menu and plays
+`music_cast/receiver.mjs` (Node, yt-cast-receiver) shows up as "Nexus Music" in the apps' cast menu and plays
 each song through its own mpv with `--no-video` (yt-dlp picks the audio stream), so nothing is ever decoded
 but audio, Premium or not. The phone server keeps it running (`Supervisor`); Home reads what it plays from
 `music_cast_now.json` (`now`) for the Now playing tile and the visualizer, and pauses it through mpv's
@@ -183,7 +183,7 @@ def pair_code(data_dir):
     return {"code": format_code(code) or None, "pending": not code and not error, "error": error}
 
 
-# ---- "Why isn't Nexus TV in my cast menu?": Settings -> Connections -> Check casting, and `nexus-tv-cast check`
+# ---- "Why isn't Nexus Music in my cast menu?": Settings -> Connections -> Check casting, and `nexus-tv-cast check`
 SSDP = ("239.255.255.250", 1900)
 DIAL_ST = "urn:dial-multiscreen-org:service:dial:1"
 
@@ -251,7 +251,7 @@ def firewall_helper(arg, helper=FIREWALL_HELPER, run=subprocess.run):
 
 
 def check(data_dir, status, search=ssdp_search, page=device_page, etc="/etc", clock=time.time, fw=firewall_helper):
-    """Each step a phone goes through to list "Nexus TV": [(ok True/False/None for advice, text)]."""
+    """Each step a phone goes through to list "Nexus Music": [(ok True/False/None for advice, text)]."""
     data_dir = Path(data_dir)
     state = (status or {}).get("state")
     lines = [(state == "running", "Receiver: " + describe(status))]
@@ -290,7 +290,7 @@ def check(data_dir, status, search=ssdp_search, page=device_page, etc="/etc", cl
         if fw("open") == "open":                         # opens it too, if the installer never could
             lines.append((True, "Firewall: open for phones (TCP 8765, %d, 8090, 8091 and UDP 1900)" % port))
         else:
-            lines.append((False, "The firewall is on and blocks phones: \"Nexus TV\" stays out of the cast menu until "
+            lines.append((False, "The firewall is on and blocks phones: \"Nexus Music\" stays out of the cast menu until "
                                  "you run ./install.sh again on this PC and give your password when it asks "
                                  "(or: sudo ufw allow 1900/udp && sudo ufw allow %d/tcp && sudo ufw allow 8090:8091/tcp)." % port))
     lines.append((None, "The phone must be on the same Wi-Fi (not a guest network, which hides other devices). "
@@ -530,7 +530,7 @@ class Supervisor:
                     self.proc = self.popen([node_bin(), str(APP_DIR / "receiver.mjs")], cwd=str(APP_DIR),
                                            env=self.env(), stdin=subprocess.DEVNULL, stdout=log,
                                            stderr=subprocess.STDOUT, start_new_session=True)
-                LOG.info("Music receiver started (\"Nexus TV\" in the YouTube Music cast menu)")
+                LOG.info("Music receiver started (\"Nexus Music\" in the YouTube Music cast menu)")
                 code = self.proc.wait()
             except OSError as exc:
                 LOG.warning("Music receiver could not start: %s", exc)

@@ -1,4 +1,4 @@
-// Which network the phones find "Nexus TV" on, and how it answers them (SSDP, the DIAL discovery step).
+// Which network the phones find "Nexus Music" on, and how it answers them (SSDP, the DIAL discovery step).
 //
 // Left alone, yt-cast-receiver's SSDP layer (@patrickkfkan/peer-ssdp) joins the discovery group on every
 // IPv4 interface, so one phone search arrives once per interface, and each copy is answered once per

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Music casting ("Nexus TV" in the YouTube / YouTube Music cast menu, sound only): Node.js 20.10+, yt-dlp and
+# Music casting ("Nexus Music" in the YouTube / YouTube Music cast menu, sound only): Node.js 20.10+, yt-dlp and
 # the receiver's npm packages. No sudo needed: missing pieces go under ~/.local/share/imactv.
 # Never fatal: without these the TV works as before, just without music casting.
 # NODE_MIN (default 20.10): tvapp/deps.py asks for what the party games need.
@@ -75,7 +75,7 @@ if [ -n "$NODE" ] && [ -n "$NPM" ] && [ -f "$MUSIC_DIR/package-lock.json" ]; the
      && (cd "$STAGE" && PATH="$(dirname "$NODE"):$PATH" "$NPM" ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error) \
      && (cd "$STAGE" && "$NODE" -e "import('./receiver.mjs').then(() => process.exit(0), (e) => { console.error(e.message); process.exit(1); })") \
      && swap_dir "$STAGE/node_modules" "$MUSIC_DIR/node_modules" "$STAGE/node_modules.old"; then
-    ok "Music casting ready: cast to \"Nexus TV\" from the YouTube Music app"
+    ok "Music casting ready: cast to \"Nexus Music\" from the YouTube Music app"
   else
     warn "npm could not install the music receiver; the version already here (if any) stays."
   fi

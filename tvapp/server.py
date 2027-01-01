@@ -2574,7 +2574,7 @@ class Controller:
             return self.network_action(action, params)
         if action == "music_cast_service":
             # Settings -> Connections -> Music casting (TV and phone) and `nexus-tv-cast`: the receiver that puts
-            # "Nexus TV" in the YouTube Music cast menu. "stop" keeps it off across restarts of the TV.
+            # "Nexus Music" in the YouTube Music cast menu. "stop" keeps it off across restarts of the TV.
             cmd = params.get("cmd")
             if cmd not in ("start", "stop", "restart", "status", "check", "pair_code"):
                 raise ValueError("Use start, stop, restart, status, check or pair_code")
@@ -3717,7 +3717,7 @@ def serve():
     if not os.environ.get("IMACTV_DATA_DIR"):  # not in tests: let phones through an active firewall (no-op without the helper)
         threading.Thread(target=music_cast.firewall_helper, args=("open",), daemon=True).start()
     CONTROL.sharing.ensure_airplay()
-    MUSIC.start()                             # "Nexus TV" in the YouTube Music cast menu, sound only
+    MUSIC.start()                             # "Nexus Music" in the YouTube Music cast menu, sound only
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     server.daemon_threads = True
     LOG.info("Listening on port %d", PORT)

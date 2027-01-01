@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Start, stop, restart, check or link Nexus TV's music casting ("Nexus TV" in the YouTube Music cast menu).
+# Start, stop, restart, check or link Nexus TV's music casting ("Nexus Music" in the YouTube Music cast menu).
 # Installed as ~/.local/bin/nexus-tv-cast. "stop" keeps casting off across restarts until "start".
 set -euo pipefail
 
 cmd="${1:-status}"
 case "$cmd" in start|stop|restart|status|check|code) ;; *) echo "Usage: nexus-tv-cast [start|stop|restart|status|check|code]" >&2; exit 2 ;; esac
-# check: why "Nexus TV" might be missing from the cast menu. code: a "Link with TV code" for the YouTube app.
+# check: why "Nexus Music" might be missing from the cast menu. code: a "Link with TV code" for the YouTube app.
 api="$cmd"; [ "$cmd" = code ] && api=pair_code
 data="${IMACTV_DATA_DIR:-$HOME/.local/share/imactv}"
 token="$(cat "$data/home_token" 2>/dev/null || true)"
@@ -30,7 +30,7 @@ import json, os, sys
 r = json.load(sys.stdin).get("result") or {}
 s = r.get("music_cast_service") or {}
 cmd = os.environ["CMD"]
-text = {"running": "running: \"Nexus TV\" is in the YouTube Music cast menu (port %s)" % s.get("port"),
+text = {"running": "running: \"Nexus Music\" is in the YouTube Music cast menu (port %s)" % s.get("port"),
         "starting": "starting", "off": "off",
         "missing": "not available, missing: " + ", ".join(s.get("missing") or [])}.get(s.get("state"), "unknown")
 if cmd == "check":
