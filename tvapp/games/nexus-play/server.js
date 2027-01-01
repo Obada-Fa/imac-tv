@@ -20255,7 +20255,7 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
       console.log(`[+] Socket connected: ${socket.id}`), socket.use(([event, payload], next) => {
         if (event !== "game_ended" && (!payload || typeof payload != "object")) return;
         let room = rooms.get(socket.data.roomCode);
-        (room?.session.paused || room?.session.rules || room?.night?.state.phase === "over") && ["steer", "kart_input", "kart_action", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event) || next();
+        (room?.session.paused || room?.session.rules || room?.night?.state.phase === "over") && ["steer", "kart_input", "kart_action", "boost_start", "boost_end", "pong_move", "pong_look", "respawn_request", "slither_fire", "slither_buy", "dash_jump", "polar_action", "worms_input", "rhythm_swipe", "rhythm_action", "ghost_input", "dots_input"].includes(event) || next();
       }), wireRoulette(io2, socket, rooms), wireNight(io2, socket, rooms, controls), socket.on("host_create_room", ({ roomCode, hostKey, reclaim, interrupted }) => {
         if (typeof roomCode != "string" || !/^\d{4}$/.test(roomCode) || socket.data.roomCode) return;
         let held = rooms.get(roomCode);
@@ -20442,6 +20442,13 @@ var PORT, HOST, site, rooms, PLAYER_COLORS, songs, httpServer, io2, SEAT_HOLD_MS
         !room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || io2.to(room.hostSocketId).emit("player_respawn_request", {
           playerId: socket.data.playerId
         });
+      }), socket.on("slither_fire", ({ roomCode }) => {
+        let room = rooms.get(roomCode);
+        !room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || io2.to(room.hostSocketId).emit("player_slither_fire", { playerId: socket.data.playerId });
+      }), socket.on("slither_buy", ({ roomCode, item }) => {
+        if (!["gun", "wheels", "shield", "magnet", "mines"].includes(item)) return;
+        let room = rooms.get(roomCode);
+        !room || !room.players.has(socket.data.playerId) || socket.data.roomCode !== roomCode || io2.to(room.hostSocketId).emit("player_slither_buy", { playerId: socket.data.playerId, item });
       }), socket.on("dash_jump", ({ roomCode }) => {
         if (!roomCode) return;
         let room = rooms.get(roomCode);
